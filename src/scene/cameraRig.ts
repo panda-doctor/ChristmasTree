@@ -49,18 +49,6 @@ export class CameraRig {
     this.idleTime = 0;
   }
 
-  /** 手势 / 键盘：弧度增量 */
-  orbitByRadians(dx: number, dy: number): void {
-    if (this.locked) return;
-    this.targetYaw += dx;
-    this.targetElevation = clamp(
-      this.targetElevation - dy,
-      CAMERA.minElevation,
-      CAMERA.maxElevation,
-    );
-    this.idleTime = 0;
-  }
-
   /**
    * 心形/文字散开时锁定正向：
    * - 保存进入前的视角；
@@ -120,17 +108,6 @@ export class CameraRig {
     this.targetYaw = CAMERA.initialYaw;
     this.targetElevation = CAMERA.initialElevation;
     this.idleTime = CAMERA.idleResumeDelay;
-  }
-
-  /**
-   * 手势长时间丢失后的平滑回正：
-   * 只改变目标角度，由现有阻尼逐帧收敛，不瞬间跳变。
-   */
-  smoothRecenter(): void {
-    if (this.locked) return;
-    this.targetYaw = CAMERA.initialYaw;
-    this.targetElevation = CAMERA.initialElevation;
-    this.idleTime = 0;
   }
 
   setReducedMotion(reduced: boolean): void {

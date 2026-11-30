@@ -13,8 +13,8 @@ const { analyzeHand } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 );
 
-const CLASSES = ['open', 'fist', 'v', 'neutral'];
-const ACTIVE = ['open', 'fist', 'v'];
+const CLASSES = ['open', 'fist', 'v', 'three', 'neutral'];
+const ACTIVE = ['open', 'fist', 'v', 'three'];
 const SAMPLES = Number(process.env.POSE_SAMPLES ?? 1000);
 const matrix = Object.fromEntries(
   CLASSES.map((name) => [name, Object.fromEntries(CLASSES.map((c) => [c, 0]))]),
@@ -22,7 +22,7 @@ const matrix = Object.fromEntries(
 const stats = Object.fromEntries(
   CLASSES.map((name) => [
     name,
-    { spread: 0, open: 0, fist: 0, v: 0 },
+    { spread: 0, open: 0, fist: 0, v: 0, three: 0 },
   ]),
 );
 
@@ -37,6 +37,7 @@ for (const label of CLASSES) {
       stats[label].open += analysis.scores.open;
       stats[label].fist += analysis.scores.fist;
       stats[label].v += analysis.scores.v;
+      stats[label].three += analysis.scores.three;
     }
   }
 }
@@ -52,8 +53,9 @@ for (const label of CLASSES) {
   const s = stats[label];
   console.log(
     `  ${label.padEnd(7)} spread=${(s.spread / SAMPLES).toFixed(2)} ` +
-      `score(open/fist/v)=${(s.open / SAMPLES).toFixed(2)}/` +
-      `${(s.fist / SAMPLES).toFixed(2)}/${(s.v / SAMPLES).toFixed(2)}`,
+      `score(open/fist/v/three)=${(s.open / SAMPLES).toFixed(2)}/` +
+      `${(s.fist / SAMPLES).toFixed(2)}/${(s.v / SAMPLES).toFixed(2)}/` +
+      `${(s.three / SAMPLES).toFixed(2)}`,
   );
 }
 

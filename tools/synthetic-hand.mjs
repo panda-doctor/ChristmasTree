@@ -103,7 +103,7 @@ export function makeHand({
   return points;
 }
 
-/** 四类测试姿态的随机 PIP 角度范围 */
+/** 五类测试姿态的随机 PIP 角度范围 */
 export const POSE_RANGES = {
   open: [[160, 175], [160, 175], [160, 175], [160, 175]],
   fist: [
@@ -116,6 +116,12 @@ export const POSE_RANGES = {
     [160, 175],
     [160, 175],
     [25, 85],
+    [25, 85],
+  ],
+  three: [
+    [160, 175],
+    [160, 175],
+    [160, 175],
     [25, 85],
   ],
   neutral: [

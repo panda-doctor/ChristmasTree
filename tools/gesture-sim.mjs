@@ -37,26 +37,54 @@ const { GestureController } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 );
 
-const video = { videoWidth: 640, videoHeight: 480 };
 const events = [];
-const controller = new GestureController(video, {
-  onRotate: (dx, dy) => events.push({ type: 'rotate', dx, dy }),
-  onStatus: (text) => events.push({ type: 'status', text }),
-  onActiveChange: () => {},
-  onBloom: (shape) => events.push({ type: 'bloom', shape }),
-  onReset: () => events.push({ type: 'reset' }),
-  onPlayNext: () => events.push({ type: 'next' }),
-  onQuality: (hint) => events.push({ type: 'quality', hint }),
-  onTrack: () => {},
-  onRecenter: () => events.push({ type: 'recenter' }),
-});
+let photoShown = false;
+let photoIndex = 0;
+let shape = 'heart';
+let controller;
+const showNext = () => {
+  if (photoShown) return false;
+  photoShown = true;
+  photoIndex += 1;
+  events.push({ type: 'show', index: photoIndex });
+  return true;
+};
+const returnPhoto = () => {
+  if (!photoShown) return false;
+  photoShown = false;
+  events.push({ type: 'return', index: photoIndex });
+  return true;
+};
+const toggleShape = () => {
+  shape = shape === 'heart' ? 'text' : 'heart';
+  controller.setSceneState(shape);
+  events.push({ type: 'shape', shape });
+};
+
+controller = new GestureController(
+  { videoWidth: 640, videoHeight: 480 },
+  {
+    onStatus: (text) => events.push({ type: 'status', text }),
+    onActiveChange: () => {},
+    onBloom: (nextShape) => {
+      shape = nextShape;
+      events.push({ type: 'bloom', shape: nextShape });
+    },
+    onReset: () => events.push({ type: 'reset' }),
+    onShowNextPhoto: showNext,
+    onReturnPhoto: returnPhoto,
+    onToggleShape: toggleShape,
+    onQuality: () => {},
+    onTrack: () => {},
+  },
+);
 
 let now = 10000;
 const neutral = makeHand({ angles: [140, 140, 140, 140], jitter: 0 });
 const open = makeHand({ angles: [175, 175, 175, 175], jitter: 0 });
 const vHand = makeHand({ angles: [175, 175, 60, 60], jitter: 0 });
+const three = makeHand({ angles: [175, 175, 175, 60], jitter: 0 });
 const fist = makeHand({ angles: [35, 35, 35, 35], jitter: 0 });
-const point = makeHand({ angles: [175, 60, 60, 60], jitter: 0 });
 
 const feed = (hand, ms, shiftX = 0) => {
   for (let i = 0; i < Math.ceil(ms / 40); i++) {
@@ -76,12 +104,6 @@ const feedRamp = (hand, frames, dx) => {
     );
   }
 };
-const feedLoss = (ms) => {
-  for (let i = 0; i < Math.ceil(ms / 40); i++) {
-    now += 40;
-    controller.ingestLandmarks(null, now);
-  }
-};
 const count = (type) => events.filter((e) => e.type === type).length;
 const lastBloom = () => [...events].reverse().find((e) => e.type === 'bloom');
 
@@ -91,71 +113,55 @@ const check = (name, condition, detail = '') => {
   if (!condition) failed = true;
 };
 
-// 1. 树状态旋转：中性 / 握拳
-for (const [name, hand] of [
-  ['neutral', neutral],
-  ['fist', fist],
-]) {
-  feed(hand, 200);
-  const before = count('rotate');
-  feedRamp(hand, 4, 0.02);
-  check(`${name} 姿态可旋转`, count('rotate') > before, `${count('rotate') - before} 次`);
-}
-
-// 2. 树状态 open / V 选择形态，并显示第一张
-const beforeHeart = count('bloom');
+// 1. 树状态：V 无动作；张开→心形；三指→文字
+feed(vHand, 400);
+check('树状态 V 不触发动作', count('bloom') === 0);
 feed(open, 300);
-check('树状态张开散成心形', count('bloom') - beforeHeart === 1 && lastBloom()?.shape === 'heart');
-check('散开后进入 heart 上下文', controller.currentSceneState === 'heart');
-feed(neutral, 200);
+check('树状态张开散成心形', count('bloom') === 1 && lastBloom()?.shape === 'heart');
 feed(fist, 300);
-check('握拳回树', count('reset') >= 1 && controller.currentSceneState === 'tree');
+check('握拳回树', count('reset') === 1 && controller.currentSceneState === 'tree');
 
-const beforeText = count('bloom');
+feed(three, 300);
+check('树状态三指散成文字', count('bloom') === 2 && lastBloom()?.shape === 'text');
+feed(fist, 300);
+
+// 2. 散开后 V 展示第一张；保持不重复；展示中 V 不响应
+feed(open, 300);
+check('重新张开散成心形', count('bloom') === 3 && lastBloom()?.shape === 'heart');
+const showStart = count('show');
 feed(vHand, 300);
-check('树状态 V 直接散成文字', count('bloom') - beforeText === 1 && lastBloom()?.shape === 'text');
-check('散开后进入 text 上下文', controller.currentSceneState === 'text');
-
-// 3. 散开后 open↔V 交替前进；保持同一手势不重复
-const playStart = count('next');
-feed(open, 300);
-check('文字状态 open 前进一张', count('next') - playStart === 1);
-const held = count('next');
-feed(open, 600);
-check('保持 open 不重复前进', count('next') === held);
-
-feed(neutral, 200);
-const sameAfterNeutral = count('next');
-feed(open, 300);
-check('neutral 后回到 open 不前进', count('next') === sameAfterNeutral);
-
+check('散开后 V 展示第一张', count('show') === showStart + 1 && photoShown);
+const showHeld = count('show');
+feed(vHand, 500);
+check('保持 V 不重复展示', count('show') === showHeld);
 feed(neutral, 200);
 feed(vHand, 300);
-check('open→V 前进第二张', count('next') === sameAfterNeutral + 1);
+check('展示中 V 不切下一张', count('show') === showHeld);
 
+// 3. 张开收回；再次张开无动作
+const returnStart = count('return');
+feed(open, 300);
+check('张开让照片回到环上', count('return') === returnStart + 1 && !photoShown);
 feed(neutral, 200);
 feed(open, 300);
-check('V→open 前进第三张', count('next') === sameAfterNeutral + 2);
+check('没有照片时张开不触发', count('return') === returnStart + 1);
 
-// 4. 散开状态没有旋转；握拳退出
-const rotateInScatter = count('rotate');
+// 4. 收回后 V 展示下一张
 feed(neutral, 200);
-feedRamp(neutral, 4, 0.02);
-check('散开状态手不旋转', count('rotate') === rotateInScatter);
+feed(vHand, 300);
+check('收回后 V 展示下一张', count('show') === showStart + 2 && photoShown);
 
-const resetBefore = count('reset');
+// 5. 三指切换形态
+const shapeStart = count('shape');
+feed(three, 300);
+check('三指切换心形/文字', count('shape') === shapeStart + 1);
+feed(neutral, 200);
+feed(three, 300);
+check('再次三指切回', count('shape') === shapeStart + 2);
+
+// 6. 握拳回树
 feed(fist, 300);
-check('散开握拳回树', count('reset') - resetBefore === 1 && controller.currentSceneState === 'tree');
-
-// 5. 不再有单指事件，也不会误触发播放
-feed(point, 500);
-check('单指不再触发任何动作', count('next') === sameAfterNeutral + 2 && count('reset') === resetBefore + 1);
-
-// 6. 无长按张开退出；散开后保持 open 不应回树
-feed(open, 300);
-feed(open, 1600);
-check('移除长按张开退出', controller.currentSceneState === 'heart');
-feed(fist, 300);
+check('散开握拳回树', count('reset') === 3 && controller.currentSceneState === 'tree');
 
 // 7. 运动门控：移动中不触发散开，停稳后触发
 const movingBloom = count('bloom');
@@ -163,22 +169,6 @@ feedRamp(open, 10, 0.03);
 check('移动中不触发散开', count('bloom') === movingBloom);
 feed(open, 900, 0.3);
 check('停稳后张开触发散开', count('bloom') === movingBloom + 1);
-check('散开状态固定沿用 heart', controller.currentSceneState === 'heart');
-feed(fist, 300);
-
-// 8. 贴边保持与 500ms 丢帧保持
-const recenterBefore = count('recenter');
-const edgeHand = makeHand({
-  angles: [140, 140, 140, 140],
-  jitter: 0,
-  offset: [0.86, 0.86],
-});
-feed(edgeHand, 500, 0.01);
-check('贴边不丢手', count('recenter') === recenterBefore);
-feedLoss(300);
-check('短丢帧不立即回正', count('recenter') === recenterBefore);
-feedLoss(800);
-check('超时平滑回正一次', count('recenter') - recenterBefore === 1);
 
 if (failed) {
   console.log('\n事件序列：');

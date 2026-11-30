@@ -7,13 +7,14 @@ export interface HandLandmark {
   z?: number;
 }
 
-export type HandPose = 'open' | 'fist' | 'v' | 'neutral';
+export type HandPose = 'open' | 'fist' | 'v' | 'three' | 'neutral';
 
 /** 离散姿态的得分（0~1），供状态机做迟滞与调试 */
 export interface PoseScores {
   open: number;
   fist: number;
   v: number;
+  three: number;
 }
 
 export interface PoseAnalysis {
@@ -160,10 +161,15 @@ export function analyzeHand(
     Math.min(curled[2], curled[3]) *
     smoothstep(0.12, 0.3, fingerGap);
 
+  // 三指：食指 + 中指 + 无名指伸展，小指蜷曲；与张开/V 明显区分。
+  const threeScore =
+    Math.min(extended[0], extended[1], extended[2]) * curled[3];
+
   const scores: PoseScores = {
     open: openScore,
     fist: fistScore,
     v: vScore,
+    three: threeScore,
   };
 
   // 选最高分；若前两名太接近则保持 neutral，避免在边界姿态间来回误触。
@@ -173,6 +179,7 @@ export function analyzeHand(
     score: number;
   }> = [
     { pose: 'v', score: vScore },
+    { pose: 'three', score: threeScore },
     { pose: 'fist', score: fistScore },
     { pose: 'open', score: openScore },
   ];

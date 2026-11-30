@@ -374,13 +374,10 @@ export const STARFIELD = {
   twinkleSpeed: 0.55,
 };
 
-/** 手势控制：旋转 + 张开/V/握拳 */
+/** 手势控制：张开 / V / 三指 / 握拳 */
 export const GESTURE = {
   detectionWidth: 640,
   detectionHeight: 480,
-  /** 手掌位移 -> 树体旋转 / 相机俯仰灵敏度 */
-  rotateSensitivityX: 3.2,
-  rotateSensitivityY: 2.2,
   /**
    * 姿态分数进入阈值：analyzeHand 给出 0~1 的分数，
    * 超过对应阈值才算识别成功；拇指不参与判定。
@@ -389,6 +386,7 @@ export const GESTURE = {
     open: 0.8,
     fist: 0.72,
     v: 0.68,
+    three: 0.66,
   },
   /** 最高分与第二高分至少差这么多才判定，避免边界姿态来回误触 */
   poseMargin: 0.05,
@@ -400,21 +398,15 @@ export const GESTURE = {
   stableFrames: 3,
   /** 一次姿态触发后的冷却时间 */
   poseCooldownMs: 180,
-  /** 姿态触发后短暂锁定旋转，避免做手势时把树带歪 */
-  gestureRotationLockMs: 300,
   /** 手掌移动速度超过该值（归一化单位/秒）时不触发离散手势 */
   motionGateSpeed: 0.18,
-  /** 旋转滤波：One Euro，慢速重平滑、快速低延迟 */
+  /** 掌心滤波：One Euro，运动门控用；不再参与摄像头旋转 */
   oneEuro: {
     minCutoff: 1.1,
     beta: 0.015,
     dCutoff: 1.0,
   },
-  /** 靠近画面边缘时旋转的柔和衰减区（归一化坐标） */
-  edgeSoftness: 0.08,
-  /** 手掌静止时的旋转死区 */
-  rotationDeadzone: 0.003,
-  /** 关键点丢失后的旋转保持时间 */
+  /** 关键点丢失后的状态保持时间 */
   handLostHoldMs: 500,
   /** 最多检测手数 */
   numHands: 1,

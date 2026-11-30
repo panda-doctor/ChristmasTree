@@ -184,6 +184,8 @@ function start(): void {
   let scatterOpen = false;
   let nextScatterShape: 'heart' | 'text' = 'heart';
   let slideshowIndex = 0;
+  let photoPresented = false;
+  let hasShownPhoto = false;
   let garlandBloom = 0;
   let garlandBloomTarget = 0;
 
@@ -259,9 +261,9 @@ function start(): void {
 
   const updateHint = (): void => {
     if (scatterOpen) {
-      hint.textContent = coarsePointer
-        ? '张开/V 交替播放下一张 · 握拳回树'
-        : '张开/V 交替播放下一张 · H 切换形态 · 握拳回树';
+      hint.textContent = photoPresented
+        ? '张开收回照片 · 三指切换形态 · 握拳回树'
+        : 'V 展示下一张 · 三指切换形态 · 握拳回树';
       return;
     }
     if (photos.openIndex >= 0) {
@@ -271,8 +273,8 @@ function start(): void {
       return;
     }
     hint.textContent = coarsePointer
-      ? '单指拖拽旋转 · 张开→心形 · V→文字'
-      : '拖拽旋转 · 张开→心形 · V→文字';
+      ? '单指拖拽旋转 · 张开→心形 · 三指→文字'
+      : '拖拽旋转 · 张开→心形 · 三指→文字';
   };
 
   const showToast = (text: string, duration = 2400): void => {
@@ -286,11 +288,17 @@ function start(): void {
 
   const syncScatterLabel = (): void => {
     if (!scatterOpen) return;
-    const index = Math.max(0, Math.min(photos.count - 1, slideshowIndex));
+    if (photoPresented && photos.count > 0) {
+      const index = Math.max(0, Math.min(photos.count - 1, slideshowIndex));
+      albumPage.textContent = `${index + 1}/${photos.count} · ${photos.getCaption(index)}`;
+      return;
+    }
+    const label =
+      particles.scatterShape === 'heart' ? '心形' : 'MERRY CHRISTMAS';
     albumPage.textContent =
       photos.count > 0
-        ? `${index + 1}/${photos.count} · ${photos.getCaption(index)}`
-        : '暂无照片';
+        ? `${label} · V 展示下一张`
+        : `${label} · 暂无照片`;
   };
 
   const syncPhotoUI = (): void => {
@@ -316,6 +324,7 @@ function start(): void {
       nextScatterShape === 'heart' ? '散开心形' : '散开文字';
     shapeButton.hidden = !scatterOpen;
     nextPhotoButton.hidden = !scatterOpen;
+    nextPhotoButton.textContent = photoPresented ? '收回照片' : '下一张';
     syncScatterLabel();
     updateHint();
   };
@@ -355,20 +364,45 @@ function start(): void {
     gesture.setSceneState(state);
   };
 
-  const advanceSlideshow = (): void => {
-    if (!scatterOpen || photos.count === 0) return;
-    slideshowIndex = (slideshowIndex + 1) % photos.count;
-    photos.focusOrbit(slideshowIndex);
+  /** 散开状态 V：照片从环上飞到中央；展示中 V 不再响应 */
+  const showNextPhoto = (): boolean => {
+    if (!scatterOpen || photos.count === 0 || photoPresented) {
+      return false;
+    }
+    const index = hasShownPhoto
+      ? (slideshowIndex + 1) % photos.count
+      : Math.max(0, Math.min(photos.count - 1, slideshowIndex));
+    slideshowIndex = index;
+    hasShownPhoto = true;
+    photoPresented = true;
+    photos.focusOrbit(index);
     syncPhotoUI();
-    showToast(
-      `${slideshowIndex + 1}/${photos.count} · ${photos.getCaption(slideshowIndex)}`,
-      1600,
-    );
+    return true;
+  };
+
+  /** 散开状态张开：当前照片从中央滑回原来的环上位置 */
+  const returnPhoto = (): boolean => {
+    if (!scatterOpen || !photoPresented) return false;
+    photoPresented = false;
+    photos.focusOrbit(-1);
+    syncPhotoUI();
+    return true;
+  };
+
+  /** 下一张按钮：没有展示时展示下一张，展示中则先收回 */
+  const togglePhotoPresentation = (): void => {
+    if (photoPresented) {
+      returnPhoto();
+    } else {
+      showNextPhoto();
+    }
   };
 
   const closeScatter = (): void => {
     if (!scatterOpen) return;
     scatterOpen = false;
+    photoPresented = false;
+    hasShownPhoto = false;
     cameraRig.setSceneLock(false);
     photos.focusOrbit(-1);
     photos.exitOrbit();
@@ -383,10 +417,7 @@ function start(): void {
   const openScatterFromGesture = (shape?: ScatterShape): void => {
     if (scatterOpen) return;
     const target = shape ?? nextScatterShape;
-    const start =
-      photos.openIndex >= 0
-        ? photos.openIndex
-        : Math.min(slideshowIndex, Math.max(0, photos.count - 1));
+    const start = photos.openIndex >= 0 ? photos.openIndex : 0;
     nextScatterShape = target === 'heart' ? 'text' : 'heart';
     particles.setScatterShape(target);
     updateScatterScale();
@@ -394,7 +425,8 @@ function start(): void {
     photos.enterOrbit(camera);
     scatterOpen = true;
     slideshowIndex = Math.max(0, Math.min(photos.count - 1, start));
-    if (photos.count > 0) photos.focusOrbit(slideshowIndex);
+    photoPresented = false;
+    hasShownPhoto = false;
     cameraRig.setSceneLock(true);
     garlandBloomTarget = 1;
     // 文字/心形需要清晰的点阵轮廓，散开期间暂时关闭 Bloom
@@ -407,6 +439,8 @@ function start(): void {
     if (scatterOpen) closeScatter();
     if (photos.openIndex >= 0) closePhoto();
     photos.highlightOrbit(-1);
+    photoPresented = false;
+    hasShownPhoto = false;
     particles.setBloom(false);
     garlandBloomTarget = 0;
     syncGestureScene();
@@ -414,6 +448,8 @@ function start(): void {
 
   const switchScatterShape = (): void => {
     if (!scatterOpen) return;
+    // 形态切换前先让中央照片回到环上，避免遮住点阵变化
+    if (photoPresented) returnPhoto();
     const next =
       particles.scatterShape === 'heart' ? 'text' : 'heart';
     particles.setScatterShape(next);
@@ -460,9 +496,15 @@ function start(): void {
         );
         if (orbitHit >= 0) {
           slideshowIndex = orbitHit;
+          hasShownPhoto = true;
+          photoPresented = true;
           photos.highlightOrbit(orbitHit);
           photos.focusOrbit(orbitHit);
           syncPhotoUI();
+          return;
+        }
+        if (photoPresented) {
+          returnPhoto();
           return;
         }
         closeScatter();
@@ -499,11 +541,9 @@ function start(): void {
 
   const updatePoseIndicator = (frame: TrackingFrame | null): void => {
     const key =
-      !frame || !frame.hasHand
+      !frame || !frame.hasHand || frame.pose === 'neutral'
         ? null
-        : frame.pose === 'neutral'
-          ? 'rotate'
-          : frame.pose;
+        : frame.pose;
     if (key !== activePoseKey) {
       activePoseKey = key;
       for (const [pose, element] of poseChips) {
@@ -542,7 +582,6 @@ function start(): void {
   };
 
   const gesture = new GestureController(gestureVideo, {
-    onRotate: (dx, dy) => cameraRig.orbitByRadians(dx, dy),
     onStatus: (text, tone) => setGestureStatus(text, tone),
     onActiveChange: (active) => {
       gestureActive = active;
@@ -573,10 +612,11 @@ function start(): void {
       gestureQuality.textContent = hint ?? '';
       gestureQuality.hidden = !hint;
     },
-    onPlayNext: advanceSlideshow,
+    onShowNextPhoto: showNextPhoto,
+    onReturnPhoto: returnPhoto,
+    onToggleShape: switchScatterShape,
     onBloom: (shape) => openScatterFromGesture(shape),
     onReset: resetFromGesture,
-    onRecenter: () => cameraRig.smoothRecenter(),
   });
 
   // ---- 按钮 ----
@@ -634,7 +674,7 @@ function start(): void {
     switchScatterShape();
   });
 
-  nextPhotoButton.addEventListener('click', advanceSlideshow);
+  nextPhotoButton.addEventListener('click', togglePhotoPresentation);
 
   resetButton.addEventListener('click', () => {
     if (scatterOpen) {
@@ -687,7 +727,7 @@ function start(): void {
     if (scatterOpen) {
       if (event.code === 'ArrowRight' || event.code === 'Enter') {
         event.preventDefault();
-        advanceSlideshow();
+        togglePhotoPresentation();
       } else if (event.code === 'KeyH') {
         event.preventDefault();
         switchScatterShape();
@@ -924,17 +964,23 @@ function start(): void {
     get slideshowIndex() {
       return slideshowIndex;
     },
+    get photoPresented() {
+      return photoPresented;
+    },
     get openIndex() {
       return photos.openIndex;
     },
-    // 调试用：不依赖摄像头也可检查心形/文字散开与照片轮播
+    // 调试用：不依赖摄像头也可检查心形/文字散开与照片展示循环
     openScatter: openScatterFromGesture,
     closeScatter,
     switchScatterShape,
-    advanceSlideshow,
+    showNextPhoto,
+    returnPhoto,
     showSlide: (index: number) => {
       if (!scatterOpen || photos.count === 0) return;
       slideshowIndex = Math.max(0, Math.min(photos.count - 1, index));
+      photoPresented = true;
+      hasShownPhoto = true;
       photos.focusOrbit(slideshowIndex);
       syncPhotoUI();
     },

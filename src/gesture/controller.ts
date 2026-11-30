@@ -32,24 +32,24 @@ export interface TrackingFrame {
 }
 
 export interface GestureCallbacks {
-  /** 手掌位移 -> 树体旋转 / 相机俯仰增量（弧度） */
-  onRotate: (dx: number, dy: number) => void;
   /** 非阻塞文案提示 */
   onStatus: (text: string, tone?: GestureTone) => void;
   /** 摄像头预览是否需要显示 / 按钮状态 */
   onActiveChange: (active: boolean) => void;
-  /** 张开手掌：按状态散成心形或文字 */
+  /** 张开手掌：树状态散成心形 */
   onBloom: (shape: ScatterShape) => void;
   /** 握拳：粒子回树、照片环绕收起 */
   onReset: () => void;
-  /** 散开状态下张开/V 交替：播放下一张照片 */
-  onPlayNext: () => void;
+  /** 散开状态下 V：展示下一张照片；返回是否真正响应 */
+  onShowNextPhoto: () => boolean;
+  /** 散开状态下张开：让当前照片回到环上；返回是否真正响应 */
+  onReturnPhoto: () => boolean;
+  /** 三指：切换心形 / 文字 */
+  onToggleShape: () => void;
   /** 手部质量提示：太远 / 太近 / 未检测到；null 表示恢复正常 */
   onQuality?: (hint: string | null) => void;
   /** 每帧关键点与姿态，用于骨架叠加层与姿态指示 */
   onTrack?: (frame: TrackingFrame) => void;
-  /** 手势丢失超过保持时间后，平滑回正视角 */
-  onRecenter?: () => void;
 }
 
 function clamp01(value: number): number {
@@ -57,11 +57,11 @@ function clamp01(value: number): number {
 }
 
 /**
- * MediaPipe 手势：全局旋转 + 状态专属 open / V / fist。
- * - tree：open→心形，V→文字
- * - heart/text：open 与 V 交替播放下一张；fist 回树
- * - 心形/文字状态锁正向，不响应旋转
- * - 移动中的手掌只旋转，不触发离散动作，避免旋转被手势打断
+ * MediaPipe 手势：状态专属 open / V / three / fist。
+ * - tree：open→心形，three→文字
+ * - heart/text：V 展示下一张照片，open 收回照片，three 切换形态
+ * - 摄像头不再控制旋转；树状态仍由鼠标/触摸与自动旋转驱动
+ * - 心形/文字状态由主程序固定正向
  */
 export class GestureController {
   private landmarker: HandLandmarker | null = null;
@@ -86,23 +86,14 @@ export class GestureController {
     GESTURE.oneEuro.beta,
     GESTURE.oneEuro.dCutoff,
   );
-  private prevX = 0;
-  private prevY = 0;
-  private hasPalmPrev = false;
-
   private poseCandidate: HandPose | null = null;
   private poseSince = 0;
   private stableFrames = 0;
   private latchedPose: DiscretePose | null = null;
   private poseExitSince = 0;
   private lastActionAt = 0;
-  /** 姿态触发后短暂锁定旋转，避免做手势时把树带歪 */
-  private rotationLockUntil = 0;
 
-  /** 散开轮播：上一次播放手势，只有 open↔V 切换才前进一张 */
-  private lastPlaybackPose: 'open' | 'v' | null = null;
-
-  /** 手掌移动门控：移动中不触发离散动作，避免旋转时误散开 / 误切换 */
+  /** 手掌移动门控：移动中不触发离散动作，避免移动时误散开 / 误切歌 */
   private filteredPalmX = 0;
   private filteredPalmY = 0;
   private motionPrevX = 0;
@@ -118,7 +109,7 @@ export class GestureController {
   private lastHandAt = 0;
   private hasValidHand = false;
   private handLostRecentered = true;
-  /** 低帧率轻量模式：降低检测频率，保住旋转与姿态判定 */
+  /** 低帧率轻量模式：降低检测频率，保住姿态判定 */
   private lowPower = false;
   private qualityHint: string | null = null;
 
@@ -147,7 +138,7 @@ export class GestureController {
    * 低帧率下的轻量手势模式：
    * 把检测周期从 16ms 放宽到 ~40ms（约 25fps），
    * MediaPipe 单帧推理与关键点后处理开销接近减半，
-   * 旋转仍由滤波补齐，手感不会明显变钝。
+   * 仍保留姿态稳定判定与运动门控。
    */
   setLowPower(enabled: boolean): void {
     if (this.lowPower === enabled) return;
@@ -239,7 +230,7 @@ export class GestureController {
     this.resetMotion();
     this.resetPoseTracking();
     this.callbacks.onActiveChange(true);
-    this.emitStatus('移动手掌旋转 · 张开心形 · V 文字 · 握拳回树', 'ok');
+    this.emitStatus('张开→心形 · 三指→文字 · V 展示照片 · 握拳回树', 'ok');
     this.loop();
     return true;
   }
@@ -283,7 +274,6 @@ export class GestureController {
   enterAlbumMode(shape: ScatterShape = 'heart'): void {
     if (this.sceneState !== 'tree') return;
     this.sceneState = shape;
-    this.lastPlaybackPose = null;
     this.suppressOpen = false;
     this.lastActionAt = performance.now();
     this.resetPoseTracking();
@@ -294,7 +284,6 @@ export class GestureController {
   exitAlbumMode(): void {
     if (this.sceneState === 'tree') return;
     this.sceneState = 'tree';
-    this.lastPlaybackPose = null;
     this.suppressOpen = true;
     this.lastActionAt = performance.now();
     this.resetPoseTracking();
@@ -315,7 +304,7 @@ export class GestureController {
   }
 
   private scatterStatus(): string {
-    return `${this.sceneState === 'heart' ? '心形' : '文字'} · 张开/V 交替播放 · 握拳回树`;
+    return `${this.sceneState === 'heart' ? '心形' : '文字'} · V 展示下一张 · 张开收回 · 三指切换 · 握拳回树`;
   }
 
   /** WebGL 上下文丢失时暂停检测循环 */
@@ -451,13 +440,12 @@ export class GestureController {
 
     if (!this.handVisible) {
       this.handVisible = true;
-      this.hasPalmPrev = false;
       this.filterX.reset();
       this.filterY.reset();
       this.resetMotion();
       this.emitStatus(
         this.sceneState === 'tree'
-          ? '已识别到手 · 移动手掌旋转 · 张开/V/握拳'
+          ? '已识别到手 · 张开→心形 · 三指→文字 · 握拳回树'
           : this.scatterStatus(),
         'ok',
       );
@@ -466,14 +454,12 @@ export class GestureController {
     // 先更新手掌滤波/速度，运动门控据此决定是否允许离散手势触发。
     this.updateMotion(analysis, now);
     this.updatePose(analysis, now);
-    this.updateRotation(analysis, now);
     this.emitTrack(landmarks, analysis, now);
   }
 
   /**
    * 关键点丢失时的缓冲：
-   * - 500ms 内只暂停旋转更新，保持相机当前朝向；
-   * - 超过 500ms 才平滑回正，并重置姿态与运动门控。
+   * 手势不控制相机，丢失只影响姿态识别，不重置用户拖拽/自动旋转视角。
    */
   private handleSignalLoss(now: number, text: string): void {
     this.resetMotion();
@@ -499,7 +485,7 @@ export class GestureController {
     if (elapsed < GESTURE.handLostHoldMs) {
       if (this.handVisible) {
         this.handVisible = false;
-        this.emitStatus(`${text} · 短暂保持视角`, 'info');
+        this.emitStatus(`${text} · 等待手势恢复`, 'info');
       }
       return;
     }
@@ -509,8 +495,7 @@ export class GestureController {
     this.resetPoseTracking();
     this.filterX.reset();
     this.filterY.reset();
-    this.callbacks.onRecenter?.();
-    this.emitStatus('手势丢失 · 视角平滑回正', 'info');
+    this.emitStatus('手势丢失 · 保持当前视角', 'info');
   }
 
   private updateQuality(analysis: PoseAnalysis | null): void {
@@ -555,7 +540,7 @@ export class GestureController {
       this.poseExitSince = 0;
     }
 
-    // 运动门控：手掌在旋转/移动时不触发离散动作，避免误散开、误切歌。
+    // 运动门控：手在移动时不触发离散动作，避免误散开、误切歌。
     if (this.motionMoving) {
       this.poseCandidate = pose;
       this.poseSince = now;
@@ -587,22 +572,41 @@ export class GestureController {
           this.triggerScatter('heart', now);
           return;
         }
-        this.playNextOnSwitch('open', now);
+        const returned = this.callbacks.onReturnPhoto();
+        this.finishScatterAction(
+          'open',
+          now,
+          returned ? '照片回到环上' : '当前没有展开照片',
+        );
         return;
       }
       case 'v': {
+        // V 在树状态不动作；散开时才展示照片
+        if (this.sceneState === 'tree') return;
+        const shown = this.callbacks.onShowNextPhoto();
+        this.finishScatterAction(
+          'v',
+          now,
+          shown ? '展示下一张照片' : '先张开收回照片，再展示下一张',
+        );
+        return;
+      }
+      case 'three': {
         if (this.sceneState === 'tree') {
           if (this.suppressOpen) return;
           this.triggerScatter('text', now);
           return;
         }
-        this.playNextOnSwitch('v', now);
+        this.callbacks.onToggleShape();
+        this.latchedPose = 'three';
+        this.lastActionAt = now;
+        this.emitStatus(this.scatterStatus(), 'ok');
         return;
       }
       case 'fist': {
-        // 树状态已经是目标状态，不在树状态触发重置，避免旋转时被握拳打断
+        // 树状态已经是目标状态，不在树状态触发重置
         if (this.sceneState !== 'tree') {
-          this.resetToTree(now, 'fist', '已回到圣诞树 · 移动手掌旋转');
+          this.resetToTree(now, 'fist', '已回到圣诞树');
         }
         return;
       }
@@ -611,33 +615,23 @@ export class GestureController {
     }
   }
 
-  /**
-   * 散开轮播：只有 open↔V 切换才前进一张。
-   * 保持同一手势不重复；neutral 不推进。
-   */
-  private playNextOnSwitch(pose: 'open' | 'v', now: number): void {
-    if (this.lastPlaybackPose === pose) {
-      // 保持当前手势：latch 住，避免每帧重复进入稳定判定
-      this.latchedPose = pose;
-      return;
-    }
-    this.lastPlaybackPose = pose;
+  /** 散开中的 V / 张开只触发一次；保持同一手势不重复 */
+  private finishScatterAction(
+    pose: 'open' | 'v',
+    now: number,
+    status: string,
+  ): void {
     this.latchedPose = pose;
     this.lastActionAt = now;
-    this.rotationLockUntil = now + GESTURE.gestureRotationLockMs;
-    this.emitStatus('播放下一张照片', 'ok');
-    this.callbacks.onPlayNext();
+    this.emitStatus(status, 'ok');
   }
 
-  /** 从树状态散开：open 固定心形，V 固定文字 */
+  /** 从树状态散开：open 固定心形，三指固定文字 */
   private triggerScatter(shape: ScatterShape, now: number): void {
-    const entryPose: 'open' | 'v' = shape === 'heart' ? 'open' : 'v';
+    const entryPose: 'open' | 'three' = shape === 'heart' ? 'open' : 'three';
     this.sceneState = shape;
-    this.lastPlaybackPose = entryPose;
     this.latchedPose = entryPose;
     this.lastActionAt = now;
-    this.rotationLockUntil = now + GESTURE.gestureRotationLockMs;
-    this.hasPalmPrev = false;
     this.emitStatus(this.scatterStatus(), 'ok');
     this.callbacks.onBloom(shape);
   }
@@ -649,18 +643,15 @@ export class GestureController {
     status: string,
   ): void {
     this.sceneState = 'tree';
-    this.lastPlaybackPose = null;
     this.latchedPose = latch;
     this.lastActionAt = now;
-    this.rotationLockUntil = now + GESTURE.gestureRotationLockMs;
-    this.hasPalmPrev = false;
     this.emitStatus(status, 'ok');
     this.callbacks.onReset();
   }
 
   /**
    * 手掌移动速度：用于运动门控。使用 One Euro 后的掌心坐标，
-   * 移动中只旋转，不触发散开/切换/握拳/捏合。
+   * 移动中不触发散开/切换/握拳。
    */
   private updateMotion(analysis: PoseAnalysis, now: number): void {
     const time = now / 1000;
@@ -693,59 +684,6 @@ export class GestureController {
     this.motionPrevAt = 0;
     this.motionSpeed = 0;
     this.motionMoving = false;
-  }
-
-  /**
-   * 任意姿态都可以旋转；只有姿态触发后的短暂锁定会暂停。
-   * 靠近画面边缘时旋转平滑衰减。
-   */
-  private updateRotation(analysis: PoseAnalysis, now: number): void {
-    if (
-      this.sceneState !== 'tree' ||
-      now < this.rotationLockUntil
-    ) {
-      this.hasPalmPrev = false;
-      return;
-    }
-
-    const aspect =
-      this.video.videoWidth / Math.max(1, this.video.videoHeight);
-    const filteredX = this.filteredPalmX;
-    const filteredY = this.filteredPalmY;
-
-    if (!this.hasPalmPrev) {
-      this.prevX = filteredX;
-      this.prevY = filteredY;
-      this.hasPalmPrev = true;
-      return;
-    }
-
-    const dx = (filteredX - this.prevX) * aspect;
-    const dy = filteredY - this.prevY;
-    this.prevX = filteredX;
-    this.prevY = filteredY;
-
-    // 边缘柔和衰减：越靠近画面边缘，旋转越慢，但不会突然失去控制
-    const edge = Math.min(
-      analysis.palmX,
-      1 - analysis.palmX,
-      analysis.palmY,
-      1 - analysis.palmY,
-    );
-    const edgeFactor = clamp01(edge / GESTURE.edgeSoftness);
-    if (edgeFactor <= 0.001) return;
-
-    const moveX = dx * edgeFactor;
-    const moveY = dy * edgeFactor;
-    const deadzone = GESTURE.rotationDeadzone;
-    if (Math.abs(moveX) <= deadzone && Math.abs(moveY) <= deadzone) {
-      return;
-    }
-
-    this.callbacks.onRotate(
-      moveX * GESTURE.rotateSensitivityX,
-      moveY * GESTURE.rotateSensitivityY,
-    );
   }
 
   private emitTrack(
@@ -782,7 +720,6 @@ export class GestureController {
     this.latchedPose = null;
     this.poseExitSince = 0;
     this.lastActionAt = 0;
-    this.hasPalmPrev = false;
     this.resetMotion();
   }
 

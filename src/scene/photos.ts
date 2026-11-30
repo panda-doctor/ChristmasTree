@@ -96,6 +96,8 @@ interface PhotoCard {
   orbitPos: THREE.Vector3;
   orbitPhase: number;
   amount: number;
+  /** 单卡飞入中央的独立进度，保证收回时也能平滑回到环上 */
+  focusAmount: number;
   open: boolean;
   tilt: number;
   floatPhase: number;
@@ -858,6 +860,7 @@ export function createPhotoAlbum(
       orbitPos: anchor.clone(),
       orbitPhase: i * 1.37,
       amount: 0,
+      focusAmount: 0,
       open: false,
       tilt: (Math.random() * 2 - 1) * PHOTO.tiltMax,
       floatPhase: Math.random() * Math.PI * 2,
@@ -886,7 +889,6 @@ export function createPhotoAlbum(
   let orbitCardWidth = PHOTO.orbitCardWidth;
   /** 点击照片后飞向画面中央的目标：尺寸与垂直位置由主循环给出 */
   let orbitFocusIndex = -1;
-  let orbitFocusAmount = 0;
   let orbitFocusWidth = 4.2;
   let orbitFocusY = 0;
   /** 放大卡片停在心形前方一点，避免和点阵粒子重叠 */
@@ -1017,7 +1019,6 @@ export function createPhotoAlbum(
     orbitTarget = 1;
     orbitHighlightIndex = -1;
     orbitFocusIndex = -1;
-    orbitFocusAmount = 0;
     orbitHighlight.visible = false;
     orbitHighlightMaterial.opacity = 0;
     stars.visible = false;
@@ -1028,6 +1029,7 @@ export function createPhotoAlbum(
     for (const card of cards) {
       ensureTexture(card);
       card.sprite.visible = true;
+      card.focusAmount = 0;
       card.sprite.position.copy(card.anchor);
     }
     if (isReducedMotion) {
@@ -1063,7 +1065,7 @@ export function createPhotoAlbum(
     orbitTarget = 0;
     orbitHighlightIndex = -1;
     orbitFocusIndex = -1;
-    orbitFocusAmount = 0;
+    for (const card of cards) card.focusAmount = 0;
     orbitHighlight.visible = false;
     if (isReducedMotion) {
       orbitAmount = 0;
@@ -1358,24 +1360,34 @@ export function createPhotoAlbum(
       albumGroup.visible = false;
       const ease = smoothstep01(orbitAmount);
 
-      // 点击某张照片后，它平滑飞到点阵中央放大，其余卡片变暗后退
-      const focusTarget = orbitFocusIndex >= 0 ? 1 : 0;
-      if (!isReducedMotion) {
-        orbitFocusAmount +=
-          (focusTarget - orbitFocusAmount) * (1 - Math.exp(-9 * dt));
-        if (focusTarget === 0 && orbitFocusAmount < 0.002) orbitFocusAmount = 0;
-        if (focusTarget === 1 && orbitFocusAmount > 0.998) orbitFocusAmount = 1;
-      } else {
-        orbitFocusAmount = focusTarget;
-      }
-      const focusEase = smoothstep01(orbitFocusAmount);
+      // 每张卡独立插值：展示时从环上飞到中央，收回时沿原路滑回
       _focusPos.set(0, orbitFocusY, ORBIT_FOCUS_Z);
+      const focusCard =
+        orbitFocusIndex >= 0 ? cards[orbitFocusIndex] : null;
+      const focusEase = focusCard
+        ? smoothstep01(focusCard.focusAmount)
+        : 0;
 
       for (const card of cards) {
         ensureTexture(card);
         card.sprite.visible = true;
         const isFocus = card.index === orbitFocusIndex;
-        const focusWeight = isFocus ? focusEase : 0;
+        const focusTarget = isFocus ? 1 : 0;
+        if (isReducedMotion) {
+          card.focusAmount = focusTarget;
+        } else {
+          // 返环比入场略慢，让“照片回到原位”的过程看得清
+          const focusRate = focusTarget > 0 ? 9 : 6;
+          card.focusAmount +=
+            (focusTarget - card.focusAmount) * (1 - Math.exp(-focusRate * dt));
+          if (focusTarget === 0 && card.focusAmount < 0.002) {
+            card.focusAmount = 0;
+          }
+          if (focusTarget === 1 && card.focusAmount > 0.998) {
+            card.focusAmount = 1;
+          }
+        }
+        const focusWeight = smoothstep01(card.focusAmount);
 
         card.sprite.position.lerpVectors(
           card.anchor,
@@ -1390,9 +1402,10 @@ export function createPhotoAlbum(
         const depth =
           Math.max(-1, Math.min(1, card.orbitPos.z / 1.6)) * 0.5 + 0.5;
         const width = orbitCardWidth * (0.88 + 0.12 * ease);
-        const focusWidth = isFocus
-          ? width + (orbitFocusWidth - width) * focusEase
-          : width * (1 - 0.06 * focusEase);
+        const focusWidth =
+          focusWeight > 0.0001
+            ? width + (orbitFocusWidth - width) * focusWeight
+            : width * (1 - 0.06 * focusEase);
         card.sprite.scale.set(
           focusWidth,
           focusWidth * PHOTO.cardAspect,
@@ -1400,15 +1413,21 @@ export function createPhotoAlbum(
         );
 
         const baseOpacity = PHOTO.orbitOpacity * (0.6 + 0.4 * depth);
-        const opacity = isFocus
-          ? baseOpacity + (1 - baseOpacity) * focusEase
-          : baseOpacity * (1 - 0.58 * focusEase);
+        const opacity =
+          focusWeight > 0.0001
+            ? baseOpacity + (1 - baseOpacity) * focusWeight
+            : baseOpacity * (1 - 0.58 * focusEase);
         card.material.opacity = orbitAmount * opacity;
 
         // 固定正向：环绕卡片和中央大图都不再倾斜/自转
         card.material.rotation = 0;
-        // 放大卡片盖在点阵粒子之上
-        card.sprite.renderOrder = isFocus ? 12 : 1;
+        // 放大 / 返回中的卡片盖在点阵粒子之上
+        card.sprite.renderOrder = focusWeight > 0.001 ? 12 : 1;
+
+        if (focusWeight > glowAmount) {
+          glowCard = card;
+          glowAmount = focusWeight;
+        }
       }
 
       const highlighted =
@@ -1428,12 +1447,6 @@ export function createPhotoAlbum(
       } else {
         orbitHighlight.visible = false;
         orbitHighlightMaterial.opacity = 0;
-      }
-
-      // 放大的照片背后给一层暖金柔光，和单张照片浮出时的观感一致
-      if (orbitFocusIndex >= 0 && focusEase > 0.01) {
-        glowCard = cards[orbitFocusIndex];
-        glowAmount = focusEase;
       }
     } else {
       orbitHighlight.visible = false;

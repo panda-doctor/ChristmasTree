@@ -102,7 +102,7 @@
             stroke-linecap="round"
           />
         </svg>
-        <span>张开 · V · 握拳</span>
+        <span>张开 · V · 三指</span>
       </div>
 
       <div id="gesture-preview" class="gesture-preview" hidden>
@@ -113,9 +113,9 @@
           aria-hidden="true"
         ></canvas>
         <div id="gesture-poses" class="gesture-poses" aria-hidden="true">
-          <span data-pose="rotate">旋转</span>
           <span data-pose="open">张开</span>
           <span data-pose="v">V</span>
+          <span data-pose="three">三指</span>
           <span data-pose="fist">握拳</span>
         </div>
         <div class="gesture-progress" aria-hidden="true">
@@ -149,35 +149,35 @@
             <li>
               <span class="gesture-help__icon">✋</span>
               <div>
-                <strong>树状态 · 张开 / V 选择形态</strong>
-                <p>张开手掌散成心形；V / 剪刀手直接散成 MERRY CHRISTMAS。移动手掌时不会触发，停稳约 0.15 秒才生效。</p>
+                <strong>树状态 · 张开 / 三指</strong>
+                <p>张开手掌散成心形；三指（食指+中指+无名指伸展、小指蜷曲）直接散成 MERRY CHRISTMAS。V 在树状态不动作。</p>
               </div>
             </li>
             <li>
               <span class="gesture-help__icon">✌️</span>
               <div>
-                <strong>散开后 · 张开 / V 交替下一张</strong>
-                <p>每在张开和 V 之间切换一次，中央大图就顺序前进一张；保持同一手势不会连续跳。照片环保留为索引。</p>
+                <strong>照片展示 · V 放大 / 张开收回</strong>
+                <p>散开后先比 V，第一张照片从环上飞到中央；张开让照片回到原位；再比 V 展示下一张。展示中 V 不响应，保证出场和回位动画完整。</p>
+              </div>
+            </li>
+            <li>
+              <span class="gesture-help__icon">🤟</span>
+              <div>
+                <strong>三指 → 切换心形 / 文字</strong>
+                <p>散开状态三指切换形态；如果中央正在展示照片，会先收回照片再切换。也可以按 <kbd>H</kbd> 或用底部按钮。</p>
               </div>
             </li>
             <li>
               <span class="gesture-help__icon">✊</span>
               <div>
                 <strong>握拳 → 回到树形</strong>
-                <p>散开状态握拳回树；也可以点底部「回到树形」或按 <kbd>Esc</kbd>。散开期间视角固定正向，不再响应旋转。</p>
-              </div>
-            </li>
-            <li>
-              <span class="gesture-help__icon">🖐</span>
-              <div>
-                <strong>照片环 / 按钮兜底</strong>
-                <p>点击环绕照片可直接选择；<kbd>H</kbd> 切换形态，<kbd>→</kbd> /「下一张」前进，鼠标和触摸都可用。</p>
+                <p>握拳回树，也可点「回到树形」或按 <kbd>Esc</kbd>。摄像头手势不再控制旋转，鼠标/触摸拖拽与自动旋转仍保留。</p>
               </div>
             </li>
           </ul>
           <p class="gesture-help__tips">
             手离镜头 40–80cm，整只手放进画面；光线从正面来、背景不要太杂乱。
-            散开期间完全固定正向，退出后恢复进入前的观察角度。
+            散开期间固定正向，退出后恢复进入前的观察角度。
           </p>
           <button id="btn-gesture-help-start" class="btn btn--primary" type="button">
             知道了

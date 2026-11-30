@@ -17,6 +17,7 @@ const POSE_COLORS: Record<HandPose, string> = {
   open: 'rgba(74, 222, 128, 0.95)',
   fist: 'rgba(251, 191, 36, 0.95)',
   v: 'rgba(192, 132, 252, 0.95)',
+  three: 'rgba(45, 212, 191, 0.95)',
   neutral: 'rgba(226, 232, 240, 0.85)',
 };
 
