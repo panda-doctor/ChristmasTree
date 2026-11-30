@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#02040a" />
+    <meta
+      name="description"
+      content="记忆星树 · 3D 粒子圣诞树相册 · 点亮记忆星浮现照片"
+    />
+    <title>记忆星树 · 3D 粒子相册</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="scene" aria-label="3D 粒子记忆星树相册"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <header class="brand">
+        <p class="brand__eyebrow">MEMORY STAR TREE</p>
+        <h1 class="brand__title">记忆星树</h1>
+        <p class="brand__subtitle">把回忆藏进松枝，点亮一颗星</p>
+      </header>
+
+      <div id="boot" class="boot">
+        <div class="boot__ring" aria-hidden="true"></div>
+        <p class="boot__text">正在点亮记忆星…</p>
+      </div>
+
+      <section class="hud" aria-label="交互控制">
+        <div class="hud__status">
+          <span id="tier-badge" class="chip">画质 · 标准</span>
+          <span id="gesture-status" class="chip chip--gesture" hidden></span>
+          <span
+            id="memory-label"
+            class="chip chip--memory"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></span>
+        </div>
+
+        <div class="hud__actions">
+          <button id="btn-memory" class="btn btn--primary" type="button">
+            寻找一束回忆
+          </button>
+          <button
+            id="btn-close-photo"
+            class="btn btn--ghost"
+            type="button"
+            hidden
+          >
+            收回照片
+          </button>
+          <button id="btn-scatter" class="btn btn--ghost" type="button">
+            散开心形
+          </button>
+          <button id="btn-gesture" class="btn" type="button">开启手势</button>
+          <button
+            id="btn-gesture-help"
+            class="btn btn--ghost btn--compact"
+            type="button"
+            aria-label="手势帮助"
+          >
+            手势帮助
+          </button>
+          <button id="btn-shape" class="btn btn--ghost" type="button" hidden>
+            切换心形/文字
+          </button>
+          <button id="btn-next-photo" class="btn btn--ghost" type="button" hidden>
+            下一张
+          </button>
+          <button id="btn-reset" class="btn" type="button">重置视角</button>
+        </div>
+
+        <p id="hint" class="hint">拖拽旋转树 · 点击金色记忆星</p>
+        <div
+          id="album-page"
+          class="album-page"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+      </section>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <div class="hand-guide" aria-hidden="true">
+        <svg viewBox="0 0 100 130" fill="none" stroke="currentColor">
+          <path
+            d="M31 118 C19 107 14 91 17 74 L19 51 Q19 44 25 44 Q31 44 31 51 L33 69 L34 35 Q34 27 40 27 Q46 27 46 35 L47 67 L49 27 Q49 19 55 19 Q61 19 61 27 L62 67 L66 39 Q67 31 73 32 Q79 33 78 41 L74 72 L82 59 Q86 53 91 57 Q96 61 92 69 L82 91 C77 105 66 114 53 117 Z"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M25 96 C36 103 52 106 68 102"
+            stroke-width="1.4"
+            opacity="0.45"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span>张开 · V · 握拳</span>
+      </div>
+
+      <div id="gesture-preview" class="gesture-preview" hidden>
+        <video id="gesture-video" playsinline muted></video>
+        <canvas
+          id="gesture-overlay"
+          class="gesture-overlay"
+          aria-hidden="true"
+        ></canvas>
+        <div id="gesture-poses" class="gesture-poses" aria-hidden="true">
+          <span data-pose="rotate">旋转</span>
+          <span data-pose="open">张开</span>
+          <span data-pose="v">V</span>
+          <span data-pose="fist">握拳</span>
+        </div>
+        <div class="gesture-progress" aria-hidden="true">
+          <i id="gesture-progress-bar"></i>
+        </div>
+        <p id="gesture-quality" class="gesture-quality" hidden></p>
+      </div>
+
+      <div
+        id="gesture-help"
+        class="gesture-help"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gesture-help-title"
+        hidden
+      >
+        <div class="gesture-help__card">
+          <button
+            id="btn-gesture-help-close"
+            class="gesture-help__close"
+            type="button"
+            aria-label="关闭手势帮助"
+          >
+            ×
+          </button>
+          <p class="gesture-help__eyebrow">GESTURE GUIDE</p>
+          <h2 id="gesture-help-title" class="gesture-help__title">
+            用手和树互动
+          </h2>
+          <ul class="gesture-help__steps">
+            <li>
+              <span class="gesture-help__icon">✋</span>
+              <div>
+                <strong>树状态 · 张开 / V 选择形态</strong>
+                <p>张开手掌散成心形；V / 剪刀手直接散成 MERRY CHRISTMAS。移动手掌时不会触发，停稳约 0.15 秒才生效。</p>
+              </div>
+            </li>
+            <li>
+              <span class="gesture-help__icon">✌️</span>
+              <div>
+                <strong>散开后 · 张开 / V 交替下一张</strong>
+                <p>每在张开和 V 之间切换一次，中央大图就顺序前进一张；保持同一手势不会连续跳。照片环保留为索引。</p>
+              </div>
+            </li>
+            <li>
+              <span class="gesture-help__icon">✊</span>
+              <div>
+                <strong>握拳 → 回到树形</strong>
+                <p>散开状态握拳回树；也可以点底部「回到树形」或按 <kbd>Esc</kbd>。散开期间视角固定正向，不再响应旋转。</p>
+              </div>
+            </li>
+            <li>
+              <span class="gesture-help__icon">🖐</span>
+              <div>
+                <strong>照片环 / 按钮兜底</strong>
+                <p>点击环绕照片可直接选择；<kbd>H</kbd> 切换形态，<kbd>→</kbd> /「下一张」前进，鼠标和触摸都可用。</p>
+              </div>
+            </li>
+          </ul>
+          <p class="gesture-help__tips">
+            手离镜头 40–80cm，整只手放进画面；光线从正面来、背景不要太杂乱。
+            散开期间完全固定正向，退出后恢复进入前的观察角度。
+          </p>
+          <button id="btn-gesture-help-start" class="btn btn--primary" type="button">
+            知道了
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
