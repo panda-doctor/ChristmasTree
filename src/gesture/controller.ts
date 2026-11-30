@@ -40,11 +40,15 @@ export interface GestureCallbacks {
   onBloom: (shape: ScatterShape) => void;
   /** 握拳：粒子回树、照片环绕收起 */
   onReset: () => void;
+  /** 树状态 V：在镜头前展示下一张照片；返回是否真正响应 */
+  onTreeShowPhoto: () => boolean;
+  /** 树状态握拳：收回当前树前照片；返回是否真正响应 */
+  onTreeClosePhoto: () => boolean;
   /** 散开状态下 V：展示下一张照片；返回是否真正响应 */
   onShowNextPhoto: () => boolean;
   /** 散开状态下张开：让当前照片回到环上；返回是否真正响应 */
   onReturnPhoto: () => boolean;
-  /** 三指：切换心形 / 文字 */
+  /** 散开状态下三指：切换心形 / 文字 */
   onToggleShape: () => void;
   /** 手部质量提示：太远 / 太近 / 未检测到；null 表示恢复正常 */
   onQuality?: (hint: string | null) => void;
@@ -58,7 +62,7 @@ function clamp01(value: number): number {
 
 /**
  * MediaPipe 手势：状态专属 open / V / three / fist。
- * - tree：open→心形，three→文字
+ * - tree：open→心形；V 在树前展示下一张照片；fist 收回树前照片
  * - heart/text：V 展示下一张照片，open 收回照片，three 切换形态
  * - 摄像头不再控制旋转；树状态仍由鼠标/触摸与自动旋转驱动
  * - 心形/文字状态由主程序固定正向
@@ -230,7 +234,7 @@ export class GestureController {
     this.resetMotion();
     this.resetPoseTracking();
     this.callbacks.onActiveChange(true);
-    this.emitStatus('张开→心形 · 三指→文字 · V 展示照片 · 握拳回树', 'ok');
+    this.emitStatus('V 展示照片 · 张开→心形 · 握拳收回', 'ok');
     this.loop();
     return true;
   }
@@ -445,7 +449,7 @@ export class GestureController {
       this.resetMotion();
       this.emitStatus(
         this.sceneState === 'tree'
-          ? '已识别到手 · 张开→心形 · 三指→文字 · 握拳回树'
+          ? '已识别到手 · V 展示照片 · 张开→心形 · 握拳收回'
           : this.scatterStatus(),
         'ok',
       );
@@ -581,8 +585,18 @@ export class GestureController {
         return;
       }
       case 'v': {
-        // V 在树状态不动作；散开时才展示照片
-        if (this.sceneState === 'tree') return;
+        if (this.sceneState === 'tree') {
+          const shown = this.callbacks.onTreeShowPhoto();
+          this.latchedPose = 'v';
+          this.lastActionAt = now;
+          this.emitStatus(
+            shown
+              ? '在树前展示下一张照片'
+              : '先握拳收回照片，再 V 展示下一张',
+            'ok',
+          );
+          return;
+        }
         const shown = this.callbacks.onShowNextPhoto();
         this.finishScatterAction(
           'v',
@@ -592,11 +606,8 @@ export class GestureController {
         return;
       }
       case 'three': {
-        if (this.sceneState === 'tree') {
-          if (this.suppressOpen) return;
-          this.triggerScatter('text', now);
-          return;
-        }
+        // 只有张开可以从树状态进入散开；三指只在心形/文字状态切换形态
+        if (this.sceneState === 'tree') return;
         this.callbacks.onToggleShape();
         this.latchedPose = 'three';
         this.lastActionAt = now;
@@ -604,10 +615,14 @@ export class GestureController {
         return;
       }
       case 'fist': {
-        // 树状态已经是目标状态，不在树状态触发重置
-        if (this.sceneState !== 'tree') {
-          this.resetToTree(now, 'fist', '已回到星光记忆树');
+        if (this.sceneState === 'tree') {
+          const closed = this.callbacks.onTreeClosePhoto();
+          this.latchedPose = 'fist';
+          this.lastActionAt = now;
+          if (closed) this.emitStatus('照片回到树前原位', 'ok');
+          return;
         }
+        this.resetToTree(now, 'fist', '已回到星光记忆树');
         return;
       }
       case 'neutral':

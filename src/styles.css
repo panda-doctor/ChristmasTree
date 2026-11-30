@@ -263,6 +263,29 @@ body {
   text-align: center;
 }
 
+/* 照片大卡片展示时，把页码/文案放到顶部中央，其他状态 chip 隐藏 */
+.hud.is-photo-mode .hud__status {
+  display: flex;
+  position: fixed;
+  left: 50%;
+  top: calc(18px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  justify-content: center;
+  z-index: 12;
+}
+
+.hud.is-photo-mode .hud__status .chip {
+  display: none;
+}
+
+.hud.is-photo-mode .hud__status .chip--memory {
+  display: inline-flex;
+  max-width: calc(86vw - 88px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hud.is-photo-mode ~ .toast {
   bottom: calc(112px + env(safe-area-inset-bottom));
 }
@@ -751,6 +774,24 @@ body {
   /* 底部按钮会折成两行，提示上移，避免和按钮/页码重叠 */
   .hud.is-gallery-mode .hint {
     bottom: calc(146px + env(safe-area-inset-bottom));
+  }
+
+  /* 照片大卡片占据中下部，预览移到右上，避免压住照片 */
+  .hud.is-photo-mode ~ .gesture-preview {
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+    top: calc(96px + env(safe-area-inset-top));
+    bottom: auto;
+    width: 112px;
+  }
+
+  .hud.is-photo-mode ~ .hand-guide {
+    display: none;
+  }
+
+  /* 页码避开左上品牌标题，放在标题下方的画面顶部 */
+  .hud.is-photo-mode .hud__status {
+    top: calc(82px + env(safe-area-inset-top));
   }
 
   .gesture-poses span {

@@ -1272,9 +1272,13 @@ export function createPhotoAlbum(
     if (albumAmount > 0.001 || albumOpenTarget > 0.5) {
       albumGroup.visible = true;
       camera.getWorldDirection(_albumForward);
+      const reveal = smoothstep01(albumAmount);
       albumGroup.position
         .copy(camera.position)
         .addScaledVector(_albumForward, ALBUM.distance);
+      // 从下方轻轻上浮并摆正，让每张树前照片都有完整的展示过程
+      albumGroup.position.y -= (1 - reveal) * ALBUM.revealSlide;
+      albumGroup.rotation.z = (1 - reveal) * ALBUM.revealTilt;
 
       const baseHeight =
         2 * ALBUM.distance * tanHalfFov * ALBUM.heightFraction;
@@ -1288,7 +1292,7 @@ export function createPhotoAlbum(
         PHOTO.cardAspect;
       const height = Math.min(baseHeight, widthLimitHeight);
       const width = height / PHOTO.cardAspect;
-      const scale = 0.92 + 0.08 * smoothstep01(albumAmount);
+      const scale = 0.86 + 0.14 * reveal;
 
       albumFront.scale.set(width * scale, height * scale, 1);
       albumBack.scale.set(width * scale, height * scale, 1);

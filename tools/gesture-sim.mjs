@@ -40,8 +40,23 @@ const { GestureController } = await import(
 const events = [];
 let photoShown = false;
 let photoIndex = 0;
+let treePhotoShown = false;
+let treePhotoIndex = -1;
 let shape = 'heart';
 let controller;
+const showTreePhoto = () => {
+  if (treePhotoShown) return false;
+  treePhotoShown = true;
+  treePhotoIndex += 1;
+  events.push({ type: 'tree-show', index: treePhotoIndex });
+  return true;
+};
+const closeTreePhoto = () => {
+  if (!treePhotoShown) return false;
+  treePhotoShown = false;
+  events.push({ type: 'tree-close', index: treePhotoIndex });
+  return true;
+};
 const showNext = () => {
   if (photoShown) return false;
   photoShown = true;
@@ -71,6 +86,8 @@ controller = new GestureController(
       events.push({ type: 'bloom', shape: nextShape });
     },
     onReset: () => events.push({ type: 'reset' }),
+    onTreeShowPhoto: showTreePhoto,
+    onTreeClosePhoto: closeTreePhoto,
     onShowNextPhoto: showNext,
     onReturnPhoto: returnPhoto,
     onToggleShape: toggleShape,
@@ -113,21 +130,29 @@ const check = (name, condition, detail = '') => {
   if (!condition) failed = true;
 };
 
-// 1. 树状态：V 无动作；张开→心形；三指→文字
+// 1. 树状态：V 展示照片、V 保持不重复、握拳收回；三指不进入文字
 feed(vHand, 400);
-check('树状态 V 不触发动作', count('bloom') === 0);
-feed(open, 300);
-check('树状态张开散成心形', count('bloom') === 1 && lastBloom()?.shape === 'heart');
+check('树状态 V 展示第一张照片', count('tree-show') === 1 && treePhotoShown);
+const treeHeld = count('tree-show');
+feed(vHand, 500);
+check('树照片展示中保持 V 不重复', count('tree-show') === treeHeld);
+feed(neutral, 200);
+feed(vHand, 300);
+check('树照片展示中再次 V 被拒绝', count('tree-show') === treeHeld);
 feed(fist, 300);
-check('握拳回树', count('reset') === 1 && controller.currentSceneState === 'tree');
+check('树状态握拳收回照片', count('tree-close') === 1 && !treePhotoShown);
+check('收回照片不等于回树重置', count('reset') === 0);
+feed(neutral, 200);
+feed(vHand, 300);
+check('收回后 V 展示下一张树照片', count('tree-show') === 2);
+feed(fist, 300);
 
 feed(three, 300);
-check('树状态三指散成文字', count('bloom') === 2 && lastBloom()?.shape === 'text');
-feed(fist, 300);
+check('树状态三指不进入文字', count('bloom') === 0 && controller.currentSceneState === 'tree');
 
-// 2. 散开后 V 展示第一张；保持不重复；展示中 V 不响应
+// 2. 张开进入心形；散开后 V 展示第一张；保持不重复；展示中 V 不响应
 feed(open, 300);
-check('重新张开散成心形', count('bloom') === 3 && lastBloom()?.shape === 'heart');
+check('树状态张开散成心形', count('bloom') === 1 && lastBloom()?.shape === 'heart');
 const showStart = count('show');
 feed(vHand, 300);
 check('散开后 V 展示第一张', count('show') === showStart + 1 && photoShown);
@@ -161,7 +186,7 @@ check('再次三指切回', count('shape') === shapeStart + 2);
 
 // 6. 握拳回树
 feed(fist, 300);
-check('散开握拳回树', count('reset') === 3 && controller.currentSceneState === 'tree');
+check('散开握拳回树', count('reset') === 1 && controller.currentSceneState === 'tree');
 
 // 7. 运动门控：移动中不触发散开，停稳后触发
 const movingBloom = count('bloom');

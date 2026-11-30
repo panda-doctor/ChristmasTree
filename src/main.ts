@@ -191,6 +191,8 @@ function start(): void {
   let slideshowIndex = 0;
   let photoPresented = false;
   let hasShownPhoto = false;
+  /** 树状态顺序展示的照片索引；-1 表示尚未开始 */
+  let treePhotoIndex = -1;
   let garlandBloom = 0;
   let garlandBloomTarget = 0;
 
@@ -271,6 +273,12 @@ function start(): void {
         : 'V 展示下一张 · 三指切换形态 · 握拳回树';
       return;
     }
+    if (photos.galleryOpen) {
+      hint.textContent = coarsePointer
+        ? '拖拽旋转 · 握拳收回后再 V 下一张'
+        : '拖拽旋转 · 握拳收回照片 · 再 V 下一张';
+      return;
+    }
     if (photos.openIndex >= 0) {
       hint.textContent = coarsePointer
         ? '拖拽旋转 · 点空白或「收回照片」'
@@ -278,8 +286,8 @@ function start(): void {
       return;
     }
     hint.textContent = coarsePointer
-      ? '单指拖拽旋转 · 张开→心形 · 三指→文字'
-      : '拖拽旋转 · 张开→心形 · 三指→文字';
+      ? '单指拖拽旋转 · V 展示照片 · 张开→心形'
+      : '拖拽旋转 · V 展示照片 · 张开→心形';
   };
 
   const showToast = (text: string, duration = 2400): void => {
@@ -308,8 +316,10 @@ function start(): void {
 
   const syncPhotoUI = (): void => {
     const index = photos.openIndex;
-    const photoOpen = index >= 0;
+    const galleryOpen = photos.galleryOpen;
+    const photoOpen = index >= 0 || galleryOpen;
     const overlayOpen = photoOpen || scatterOpen;
+    const visibleIndex = galleryOpen ? photos.galleryIndex : index;
 
     closeButton.hidden = !overlayOpen;
     closeButton.textContent = scatterOpen ? '回到树形' : '收回照片';
@@ -317,10 +327,11 @@ function start(): void {
     brand.classList.toggle('is-dimmed', overlayOpen);
     hud.classList.toggle('is-photo-mode', photoOpen && !scatterOpen);
     hud.classList.toggle('is-gallery-mode', scatterOpen);
-    cameraRig.setHold(overlayOpen);
+    // 树前大图展示时保留自动旋转和拖拽；只有单张记忆星浮出与散开锁定相机
+    cameraRig.setHold(scatterOpen || index >= 0);
 
-    if (photoOpen) {
-      memoryLabel.textContent = `${index + 1}/${photos.count} · ${photos.getCaption(index)}`;
+    if (photoOpen && visibleIndex >= 0) {
+      memoryLabel.textContent = `${visibleIndex + 1}/${photos.count} · ${photos.getCaption(visibleIndex)}`;
     }
 
     albumPage.hidden = !scatterOpen;
@@ -336,6 +347,11 @@ function start(): void {
   };
 
   const closePhoto = (): void => {
+    if (photos.galleryOpen) {
+      photos.closeGallery();
+      syncPhotoUI();
+      return;
+    }
     if (photos.openIndex < 0) return;
     photos.close();
     syncPhotoUI();
@@ -351,8 +367,44 @@ function start(): void {
     }
   };
 
+  /** 树状态 V：在镜头前的大卡片中展示下一张，树体继续旋转 */
+  const showTreePhoto = (): boolean => {
+    if (
+      scatterOpen ||
+      photos.openIndex >= 0 ||
+      photos.galleryOpen ||
+      photos.count === 0
+    ) {
+      return false;
+    }
+    const next =
+      treePhotoIndex < 0
+        ? 0
+        : (treePhotoIndex + 1) % photos.count;
+    const opened = photos.openGallery(next, camera);
+    if (opened < 0) return false;
+    treePhotoIndex = opened;
+    syncPhotoUI();
+    return true;
+  };
+
+  /** 树状态握拳：把镜头前的大卡片或单张记忆星照片收回 */
+  const closeTreePhoto = (): boolean => {
+    if (photos.galleryOpen) {
+      photos.closeGallery();
+      syncPhotoUI();
+      return true;
+    }
+    if (photos.openIndex >= 0) {
+      photos.close();
+      syncPhotoUI();
+      return true;
+    }
+    return false;
+  };
+
   const revealNext = (): void => {
-    if (scatterOpen) return;
+    if (scatterOpen || photos.galleryOpen) return;
     const next = photos.focusNext();
     if (next < 0) return;
     photos.reveal(next, camera);
@@ -429,6 +481,7 @@ function start(): void {
     particles.setScatterShape(target);
     updateScatterScale();
     particles.setBloom(true);
+    if (photos.galleryOpen) photos.closeGallery();
     photos.enterOrbit(camera);
     scatterOpen = true;
     slideshowIndex = Math.max(0, Math.min(photos.count - 1, start));
@@ -444,6 +497,7 @@ function start(): void {
 
   const resetFromGesture = (): void => {
     if (scatterOpen) closeScatter();
+    if (photos.galleryOpen) photos.closeGallery();
     if (photos.openIndex >= 0) closePhoto();
     photos.highlightOrbit(-1);
     photoPresented = false;
@@ -516,6 +570,12 @@ function start(): void {
         }
         closeScatter();
         gesture.exitAlbumMode();
+        return;
+      }
+
+      // 树前大卡片展示中，点击空白先收回照片，树继续保持旋转
+      if (photos.galleryOpen) {
+        closeTreePhoto();
         return;
       }
 
@@ -619,6 +679,8 @@ function start(): void {
       gestureQuality.textContent = hint ?? '';
       gestureQuality.hidden = !hint;
     },
+    onTreeShowPhoto: showTreePhoto,
+    onTreeClosePhoto: closeTreePhoto,
     onShowNextPhoto: showNextPhoto,
     onReturnPhoto: returnPhoto,
     onToggleShape: switchScatterShape,
@@ -724,7 +786,7 @@ function start(): void {
         event.preventDefault();
         closeScatter();
         gesture.exitAlbumMode();
-      } else if (photos.openIndex >= 0) {
+      } else if (photos.galleryOpen || photos.openIndex >= 0) {
         event.preventDefault();
         closePhoto();
       }
@@ -979,10 +1041,18 @@ function start(): void {
     get photoPresented() {
       return photoPresented;
     },
+    get galleryOpen() {
+      return photos.galleryOpen;
+    },
+    get treePhotoIndex() {
+      return treePhotoIndex;
+    },
     get openIndex() {
       return photos.openIndex;
     },
-    // 调试用：不依赖摄像头也可检查心形/文字散开与照片展示循环
+    // 调试用：不依赖摄像头也可检查树前照片与散开展示循环
+    showTreePhoto,
+    closeTreePhoto,
     openScatter: openScatterFromGesture,
     closeScatter,
     switchScatterShape,
