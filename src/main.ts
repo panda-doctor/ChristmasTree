@@ -1,6 +1,7 @@
 import './styles.css';
 import * as THREE from 'three';
 import {
+  BIRTHDAY,
   BLOOM,
   CAMERA,
   PERF,
@@ -18,6 +19,7 @@ import {
 } from './gesture/controller';
 import { GestureOverlay } from './gesture/overlay';
 import { PointerController } from './input/pointerController';
+import { createBirthdayDecor } from './scene/birthdayDecor';
 import { CameraRig } from './scene/cameraRig';
 import { createSceneEffects } from './scene/effects';
 import { createGarland } from './scene/garland';
@@ -158,6 +160,7 @@ function start(): void {
     budget,
     reducedMotion,
   );
+  const birthdayDecor = createBirthdayDecor(budget, reducedMotion);
 
   treeRoot.add(particles.points);
   treeRoot.add(particles.topStar);
@@ -165,8 +168,10 @@ function start(): void {
   treeRoot.add(photos.starGlow);
   treeRoot.add(photos.stars);
   treeRoot.add(photos.group);
-  // 居中相册不挂 treeRoot，避免跟着树一起旋转
+  treeRoot.add(birthdayDecor.treeLayer);
+  // 居中相册与散开装饰不挂 treeRoot，避免跟着树一起旋转
   scene.add(photos.albumGroup);
+  scene.add(birthdayDecor.overlayLayer);
 
   // 只对记忆星做一次射线检测，复用射线与 NDC 工作向量
   const raycaster = new THREE.Raycaster();
@@ -294,7 +299,7 @@ function start(): void {
       return;
     }
     const label =
-      particles.scatterShape === 'heart' ? '心形' : 'MERRY CHRISTMAS';
+      particles.scatterShape === 'heart' ? '心形' : BIRTHDAY.shapeLabel;
     albumPage.textContent =
       photos.count > 0
         ? `${label} · V 展示下一张`
@@ -325,6 +330,7 @@ function start(): void {
     shapeButton.hidden = !scatterOpen;
     nextPhotoButton.hidden = !scatterOpen;
     nextPhotoButton.textContent = photoPresented ? '收回照片' : '下一张';
+    birthdayDecor.setPhotoPresented(photoPresented);
     syncScatterLabel();
     updateHint();
   };
@@ -362,6 +368,7 @@ function start(): void {
       ? 'tree'
       : particles.scatterShape;
     gesture.setSceneState(state);
+    birthdayDecor.setMode(state);
   };
 
   /** 散开状态 V：照片从环上飞到中央；展示中 V 不再响应 */
@@ -534,7 +541,7 @@ function start(): void {
       const now = performance.now();
       if (now - hintToastAt > 5000) {
         hintToastAt = now;
-        showToast('点击树上的金色记忆星，或使用「寻找一束回忆」', 2600);
+        showToast('点亮树上的金色记忆星，或使用「点亮一颗回忆」', 2600);
       }
     },
   });
@@ -772,6 +779,7 @@ function start(): void {
     particles.setProjectionScale(drawingBufferSize.y, CAMERA.fov);
     garland.setProjectionScale(drawingBufferSize.y, CAMERA.fov);
     photos.setProjectionScale(drawingBufferSize.y, CAMERA.fov);
+    birthdayDecor.setProjectionScale(drawingBufferSize.y, CAMERA.fov);
     updateScatterScale();
     gestureOverlay.resize();
 
@@ -849,6 +857,7 @@ function start(): void {
     photos.group.rotation.y =
       photos.orbitProgress > 0.01 ? -treeRoot.rotation.y : 0;
     photos.update(delta, camera);
+    birthdayDecor.update(elapsed, delta);
     effects.update(elapsed, garlandBloom);
     fpsMonitor?.tick(rawDelta);
     effects.render(delta);
@@ -884,6 +893,7 @@ function start(): void {
     particles.rebuild();
     garland.rebuild();
     photos.rebuild();
+    birthdayDecor.rebuild();
     effects.rebuild();
     effects.setBloomEnabled(scatterOpen ? false : bloomEnabled);
     handleResize();
@@ -924,6 +934,7 @@ function start(): void {
     garland.setReducedMotion(reducedMotion);
     photos.setReducedMotion(reducedMotion);
     cameraRig.setReducedMotion(reducedMotion);
+    birthdayDecor.setReducedMotion(reducedMotion);
     effects.setReducedMotion(reducedMotion);
     showToast(reducedMotion ? '已减弱动态效果' : '已恢复完整动画');
   });
@@ -948,6 +959,7 @@ function start(): void {
     garland,
     photos,
     cameraRig,
+    birthdayDecor,
     gesture,
     get gestureActive() {
       return gestureActive;

@@ -19,7 +19,7 @@
 
 ```ts
 export const PHOTO_LAYOUT = [
-  { file: 'top.jpg', position: 'star', caption: '2026' },
+  { file: 'top.jpg', position: 'star', caption: 'Sweet 16' },
   { file: '2023-trip.jpg', position: { heightRatio: 0.7, angle: 0.2 }, caption: '旅行' },
   { file: 'family.jpg', position: { heightRatio: 0.4, angle: 1.1 }, caption: '家人' },
 ];

@@ -13,7 +13,7 @@ export interface ParticleTree {
   update(delta: number): void;
   setProjectionScale(drawingBufferHeight: number, fovDeg: number): void;
   reduceQuality(factor: number): string;
-  /** 选择散开目标：三维心形或 MERRY CHRISTMAS 点阵 */
+  /** 选择散开目标：三维心形或 SWEET 16 / HAPPY BIRTHDAY 点阵 */
   setScatterShape(shape: ScatterShape): void;
   /** 按屏幕宽高比缩放散开目标，避免手机竖屏裁切 */
   setScatterScale(scale: number): void;
@@ -57,6 +57,11 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uBloomDrop;
   uniform float uScatterSize;
   uniform float uScatterMix;
+  uniform float uScatterMode; // 0 心形 / 1 文字
+  uniform float uHeartPulse;
+  uniform float uHeartPulseSpeed;
+  uniform vec3 uScatterColorA;
+  uniform vec3 uScatterColorB;
   uniform float uEdgeDrift;
   uniform float uGlobalBreath;
   uniform float uDofFocus;
@@ -120,12 +125,18 @@ const VERTEX_SHADER = /* glsl */ `
     vColor *= mix(0.78, 1.08, smoothstep(0.0, 0.42, tierPhase));
     // 外缘粒子更亮一点，勾勒树冠轮廓
     vColor *= 1.0 + aEdge * 0.16;
-    // 散开成心形/文字时提亮为暖金/亮白，保证点阵在暗背景上清晰
-    vec3 scatterColor = mix(
-      vec3(1.0, 0.78, 0.42),
-      vec3(1.0, 0.97, 0.86),
-      uBloom
+    // 散开成心形/文字时使用粉金渐变，并叠加细碎星芒
+    float scatterT = mix(
+      smoothstep(-4.2, 4.2, position.y),
+      smoothstep(-2.2, 2.6, position.y),
+      uScatterMode
     );
+    vec3 scatterColor = mix(uScatterColorA, uScatterColorB, scatterT);
+    float glint = pow(
+      max(0.0, sin(uTime * 1.35 + aPhase * 37.0)),
+      16.0
+    ) * uBloom;
+    scatterColor += vec3(1.0, 0.88, 0.78) * glint * mix(0.1, 0.2, uScatterMode);
     vColor = mix(vColor, scatterColor, uBloom * uScatterMix);
     vAlpha =
       uOpacity *
@@ -175,8 +186,15 @@ const VERTEX_SHADER = /* glsl */ `
     sizeMul *= 1.0 + (breath - 0.5) * 0.16;
     // 背景粒子放大成柔光斑，配合 vBlur 做出散景层次
     sizeMul *= 1.0 + vBlur * 0.45;
-    // 散开成心形/文字时按形态切换光斑大小
-    sizeMul *= mix(1.0, uScatterSize, uBloom);
+    // 散开成心形/文字时按形态切换光斑大小；心形带双拍心跳
+    float heartBeat =
+      1.0 +
+      uHeartPulse *
+      uBloom *
+      (1.0 - uScatterMode) *
+      (0.72 * sin(uTime * uHeartPulseSpeed) +
+        0.28 * sin(uTime * uHeartPulseSpeed * 2.0 + 0.7));
+    sizeMul *= mix(1.0, uScatterSize, uBloom) * heartBeat;
 
     gl_PointSize = clamp(
       uSize * sizeMul * uScale / max(camDist, 0.001),
@@ -442,9 +460,9 @@ function createStarRaysTexture(): HTMLCanvasElement {
   const cx = size / 2;
   const cy = size / 2;
   const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.5);
-  glow.addColorStop(0, 'rgba(255, 236, 190, 0.28)');
-  glow.addColorStop(0.3, 'rgba(255, 214, 140, 0.08)');
-  glow.addColorStop(1, 'rgba(255, 200, 120, 0)');
+  glow.addColorStop(0, 'rgba(255, 238, 214, 0.32)');
+  glow.addColorStop(0.3, 'rgba(255, 190, 170, 0.11)');
+  glow.addColorStop(1, 'rgba(255, 160, 180, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
 
@@ -458,9 +476,9 @@ function createStarRaysTexture(): HTMLCanvasElement {
     const length = size * (long ? 0.48 : 0.28);
     const halfWidth = long ? 1.6 : 1.0;
     const ray = ctx.createLinearGradient(0, 0, 0, -length);
-    ray.addColorStop(0, `rgba(255, 242, 205, ${long ? 0.75 : 0.35})`);
-    ray.addColorStop(0.45, `rgba(255, 216, 140, ${long ? 0.16 : 0.08})`);
-    ray.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    ray.addColorStop(0, `rgba(255, 250, 236, ${long ? 0.82 : 0.42})`);
+    ray.addColorStop(0.45, `rgba(255, 203, 183, ${long ? 0.2 : 0.1})`);
+    ray.addColorStop(1, 'rgba(255, 160, 180, 0)');
     ctx.fillStyle = ray;
     ctx.beginPath();
     ctx.moveTo(-halfWidth, 0);
@@ -492,10 +510,10 @@ function createTopStarHaloTexture(): HTMLCanvasElement {
     size / 2,
     size * 0.5,
   );
-  gradient.addColorStop(0, 'rgba(255, 225, 155, 0.5)');
-  gradient.addColorStop(0.25, 'rgba(255, 200, 105, 0.28)');
-  gradient.addColorStop(0.6, 'rgba(255, 175, 70, 0.08)');
-  gradient.addColorStop(1, 'rgba(255, 160, 50, 0)');
+  gradient.addColorStop(0, 'rgba(255, 246, 226, 0.62)');
+  gradient.addColorStop(0.25, 'rgba(255, 204, 190, 0.34)');
+  gradient.addColorStop(0.6, 'rgba(255, 160, 180, 0.1)');
+  gradient.addColorStop(1, 'rgba(255, 140, 170, 0)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
 
@@ -514,10 +532,10 @@ function createTopStarTexture(): HTMLCanvasElement {
   const cx = size / 2;
   const cy = size / 2;
   const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, size * 0.46);
-  glow.addColorStop(0, 'rgba(255, 236, 190, 0.7)');
-  glow.addColorStop(0.28, 'rgba(255, 206, 120, 0.28)');
-  glow.addColorStop(0.62, 'rgba(255, 182, 80, 0.08)');
-  glow.addColorStop(1, 'rgba(255, 170, 60, 0)');
+  glow.addColorStop(0, 'rgba(255, 250, 238, 0.78)');
+  glow.addColorStop(0.28, 'rgba(255, 218, 194, 0.32)');
+  glow.addColorStop(0.62, 'rgba(255, 176, 190, 0.09)');
+  glow.addColorStop(1, 'rgba(255, 150, 180, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
 
@@ -529,8 +547,8 @@ function createTopStarTexture(): HTMLCanvasElement {
     ctx.rotate((i * Math.PI) / 4);
     const rayLength = size * (i % 2 === 0 ? 0.46 : 0.34);
     const ray = ctx.createLinearGradient(0, 0, 0, -rayLength);
-    ray.addColorStop(0, 'rgba(255, 242, 205, 0.55)');
-    ray.addColorStop(1, 'rgba(255, 220, 145, 0)');
+    ray.addColorStop(0, 'rgba(255, 252, 240, 0.65)');
+    ray.addColorStop(1, 'rgba(255, 200, 190, 0)');
     ctx.fillStyle = ray;
     ctx.beginPath();
     ctx.moveTo(-size * 0.013, 0);
@@ -641,10 +659,17 @@ function buildHeartTargets(total: number): Float32Array {
 
   for (let i = 0; i < total; i++) {
     const point = sampleAt(rng() * totalLength);
-    // 轮廓占多数且更薄，保证心形边缘清晰
+    // 双层心形：外轮廓 + 内轮廓 + 轻薄填充，投影后像一圈柔光花边
     const roll = rng();
-    const outline = roll < 0.78;
-    const fill = outline ? 0.94 + rng() * 0.06 : 0.16 + rng() * 0.7;
+    const isOuter = roll < BLOOM.heartOuterRatio;
+    const isInner =
+      !isOuter && roll < BLOOM.heartOuterRatio + BLOOM.heartInnerRatio;
+    const outline = isOuter || isInner;
+    const fill = isOuter
+      ? 0.94 + rng() * 0.06
+      : isInner
+        ? BLOOM.heartInnerScale + (rng() - 0.5) * 0.028
+        : 0.16 + rng() * 0.44;
     const offset = i * 3;
     targets[offset] =
       point.x * BLOOM.heartScale * fill +
@@ -653,18 +678,18 @@ function buildHeartTargets(total: number): Float32Array {
       point.y * BLOOM.heartScale * fill +
       BLOOM.heartOffsetY +
       (rng() - 0.5) * BLOOM.scatterJitter;
-    // 轮廓薄、内部厚，投影后仍是清楚的心形
+    // 轮廓薄、内部厚；内层轮廓也保持很薄的纵深
     targets[offset + 2] =
       (rng() * 2 - 1) *
       BLOOM.heartDepth *
-      (outline ? 0.28 : 0.55 + fill * 0.7);
+      (outline ? (isInner ? 0.18 : 0.28) : 0.55 + fill * 0.7);
   }
   return targets;
 }
 
 /**
- * MERRY CHRISTMAS 文字点阵：
- * Canvas 绘制两行文字 -> 按步长采样 alpha -> 映射到世界坐标。
+ * SWEET 16 / HAPPY BIRTHDAY 文字点阵：
+ * Canvas 绘制两行生日文字 -> 按步长采样 alpha -> 映射到世界坐标。
  */
 function buildTextTargets(total: number): Float32Array {
   const targets = new Float32Array(total * 3);
@@ -678,10 +703,15 @@ function buildTextTargets(total: number): Float32Array {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '900 150px "Arial Black", "Microsoft YaHei", sans-serif';
-  ctx.fillText('MERRY', 512, 156);
-  ctx.font = '900 128px "Arial Black", "Microsoft YaHei", sans-serif';
-  ctx.fillText('CHRISTMAS', 512, 352);
+  ctx.font = 'italic 700 184px "Georgia", "Times New Roman", serif';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  ctx.strokeText('SWEET 16', 512, 154);
+  ctx.fillText('SWEET 16', 512, 154);
+  ctx.font = '800 104px "Trebuchet MS", "Microsoft YaHei", sans-serif';
+  ctx.lineWidth = 7;
+  ctx.strokeText('HAPPY  BIRTHDAY', 512, 356);
+  ctx.fillText('HAPPY  BIRTHDAY', 512, 356);
 
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const step = Math.max(1, Math.round(BLOOM.textSampleStep));
@@ -955,6 +985,11 @@ export function createParticleTree(
       uBloomDrop: { value: BLOOM.opacityDrop },
       uScatterSize: { value: BLOOM.heartPointScale },
       uScatterMix: { value: BLOOM.scatterColorMix },
+      uScatterMode: { value: 0 },
+      uHeartPulse: { value: reducedMotion ? 0 : BLOOM.heartPulse },
+      uHeartPulseSpeed: { value: BLOOM.heartPulseSpeed },
+      uScatterColorA: { value: linearColor(BLOOM.heartColorBottom) },
+      uScatterColorB: { value: linearColor(BLOOM.heartColorTop) },
       uEdgeDrift: { value: reducedMotion ? 0 : PARTICLES.edgeDrift },
       uGlobalBreath: { value: reducedMotion ? 0 : PARTICLES.globalBreath },
       uDofFocus: { value: PARTICLES.dofFocus },
@@ -1021,7 +1056,7 @@ export function createParticleTree(
     opacity: 0.28,
   });
   const topStarHalo = new THREE.Sprite(topStarHaloMaterial);
-  topStarHalo.scale.set(1.9, 1.9, 1);
+  topStarHalo.scale.set(2.5, 2.5, 1);
   topStarHalo.renderOrder = 1;
   topStarHalo.frustumCulled = false;
   topStar.add(topStarHalo);
@@ -1044,7 +1079,7 @@ export function createParticleTree(
     rotation: 0,
   });
   const starRays = new THREE.Sprite(starRaysMaterial);
-  starRays.scale.set(2.2, 2.2, 1);
+  starRays.scale.set(3.1, 3.1, 1);
   starRays.renderOrder = 1.4;
   starRays.frustumCulled = false;
   topStar.add(starRays);
@@ -1058,8 +1093,8 @@ export function createParticleTree(
   const updateTopStarOpacity = (): void => {
     const fade = 1 - bloomProgress * 0.98;
     topStarMaterial.opacity = TREE.topStarOpacity * fade;
-    topStarHaloMaterial.opacity = 0.28 * fade;
-    starRaysMaterial.opacity = 0.3 * fade;
+    topStarHaloMaterial.opacity = 0.38 * fade;
+    starRaysMaterial.opacity = 0.4 * fade;
   };
 
   const applyReducedTargets = (): void => {
@@ -1105,11 +1140,11 @@ export function createParticleTree(
         (0.9 + 0.1 * Math.sin(time * 1.1)) *
         topFade;
       topStarHaloMaterial.opacity =
-        (0.23 + 0.06 * Math.sin(time * 0.9 + 0.6)) * topFade;
+        (0.32 + 0.09 * Math.sin(time * 0.9 + 0.6)) * topFade;
       // 星芒缓慢旋转并轻微呼吸
-      starRaysMaterial.rotation = time * 0.09;
+      starRaysMaterial.rotation = time * 0.13;
       starRaysMaterial.opacity =
-        (0.26 + 0.07 * Math.sin(time * 0.7 + 1.1)) * topFade;
+        (0.34 + 0.1 * Math.sin(time * 0.7 + 1.1)) * topFade;
     }
 
     if (isReducedMotion) {
@@ -1205,6 +1240,17 @@ export function createParticleTree(
     // 心形是长曲线、文字是二维面，光斑大小需要按形态切换
     material.uniforms.uScatterSize.value =
       shape === 'text' ? BLOOM.textPointScale : BLOOM.heartPointScale;
+    material.uniforms.uScatterMode.value = shape === 'text' ? 1 : 0;
+    material.uniforms.uScatterColorA.value.copy(
+      linearColor(
+        shape === 'text' ? BLOOM.textColorBottom : BLOOM.heartColorBottom,
+      ),
+    );
+    material.uniforms.uScatterColorB.value.copy(
+      linearColor(
+        shape === 'text' ? BLOOM.textColorTop : BLOOM.heartColorTop,
+      ),
+    );
     // 已散开时切换心形/文字会重新插值到新目标
     moving = true;
     if (isReducedMotion && bloomProgress > 0) {
@@ -1296,6 +1342,7 @@ export function createParticleTree(
       ? 0
       : PARTICLES.globalBreath;
     material.uniforms.uDofStrength.value = reduced ? 0 : PARTICLES.dofStrength;
+    material.uniforms.uHeartPulse.value = reduced ? 0 : BLOOM.heartPulse;
     if (reduced) {
       applyReducedTargets();
       topStar.scale.set(TREE.topStarSize, TREE.topStarSize, 1);

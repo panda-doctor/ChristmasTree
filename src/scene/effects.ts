@@ -275,11 +275,11 @@ function createNebulaTexture(): THREE.CanvasTexture {
   ctx.translate(512, 256);
   ctx.rotate(-0.3);
   const band = ctx.createLinearGradient(0, -190, 0, 190);
-  band.addColorStop(0, 'rgba(20, 80, 140, 0)');
-  band.addColorStop(0.4, 'rgba(30, 150, 190, 0.05)');
-  band.addColorStop(0.55, 'rgba(120, 170, 255, 0.07)');
-  band.addColorStop(0.7, 'rgba(60, 90, 220, 0.045)');
-  band.addColorStop(1, 'rgba(10, 20, 80, 0)');
+  band.addColorStop(0, 'rgba(90, 20, 80, 0)');
+  band.addColorStop(0.4, 'rgba(200, 70, 120, 0.055)');
+  band.addColorStop(0.55, 'rgba(255, 160, 175, 0.08)');
+  band.addColorStop(0.7, 'rgba(150, 90, 255, 0.05)');
+  band.addColorStop(1, 'rgba(45, 10, 60, 0)');
   ctx.fillStyle = band;
   ctx.fillRect(-720, -190, 1440, 380);
   ctx.restore();
@@ -344,10 +344,10 @@ function createGroundTexture(): THREE.CanvasTexture {
   if (!ctx) return textureFromCanvas(canvas);
 
   const glow = ctx.createRadialGradient(256, 256, 10, 256, 256, 252);
-  glow.addColorStop(0, 'rgba(255, 226, 160, 0.32)');
-  glow.addColorStop(0.28, 'rgba(255, 190, 90, 0.14)');
-  glow.addColorStop(0.62, 'rgba(40, 160, 180, 0.05)');
-  glow.addColorStop(1, 'rgba(10, 20, 60, 0)');
+  glow.addColorStop(0, 'rgba(255, 232, 216, 0.36)');
+  glow.addColorStop(0.28, 'rgba(255, 160, 180, 0.18)');
+  glow.addColorStop(0.62, 'rgba(190, 90, 255, 0.06)');
+  glow.addColorStop(1, 'rgba(35, 8, 50, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 512, 512);
 
@@ -366,13 +366,13 @@ function createGroundTexture(): THREE.CanvasTexture {
     );
     ctx.strokeStyle =
       i % 2 === 0
-        ? 'rgba(255, 215, 140, 0.12)'
-        : 'rgba(130, 235, 255, 0.06)';
+        ? 'rgba(255, 214, 190, 0.14)'
+        : 'rgba(255, 150, 190, 0.07)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
   }
 
-  // 几段金色涟漪
+  // 几段玫瑰金涟漪
   for (let i = 0; i < 5; i++) {
     ctx.beginPath();
     ctx.ellipse(
@@ -384,7 +384,7 @@ function createGroundTexture(): THREE.CanvasTexture {
       Math.PI * (0.1 + i * 0.08),
       Math.PI * (1.15 + i * 0.1),
     );
-    ctx.strokeStyle = 'rgba(255, 220, 150, 0.1)';
+    ctx.strokeStyle = 'rgba(255, 196, 186, 0.12)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
   }
@@ -433,17 +433,17 @@ function createSnowflakeTexture(): THREE.CanvasTexture {
 
   // 先铺一层柔和冷光，让雪花在暗背景里像发光晶体
   const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
-  glow.addColorStop(0, 'rgba(210, 245, 255, 0.55)');
-  glow.addColorStop(0.45, 'rgba(170, 225, 255, 0.16)');
-  glow.addColorStop(1, 'rgba(150, 210, 255, 0)');
+  glow.addColorStop(0, 'rgba(255, 246, 238, 0.62)');
+  glow.addColorStop(0.45, 'rgba(255, 194, 210, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 170, 200, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 64, 64);
 
   ctx.translate(32, 32);
-  ctx.strokeStyle = 'rgba(235, 248, 255, 0.95)';
+  ctx.strokeStyle = 'rgba(255, 246, 238, 0.95)';
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(180, 230, 255, 0.95)';
+  ctx.shadowColor = 'rgba(255, 196, 214, 0.95)';
   ctx.shadowBlur = 5;
 
   for (let i = 0; i < 6; i++) {
@@ -565,7 +565,7 @@ export function createSceneEffects(
   // 少量大颗十字星，固定在同一星空组里
   const sparkleTexture = createSparkleTexture();
   textureList.push(sparkleTexture);
-  const sparkleColors = [0xffffff, 0xffc4e8, 0xa8d8ff, 0xffe4b0];
+  const sparkleColors = [0xffffff, 0xffb6d2, 0xffd8b8, 0xffe8ca];
   for (let i = 0; i < 30; i++) {
     const material = new THREE.SpriteMaterial({
       map: sparkleTexture,

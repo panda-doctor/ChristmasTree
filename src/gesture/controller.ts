@@ -606,7 +606,7 @@ export class GestureController {
       case 'fist': {
         // 树状态已经是目标状态，不在树状态触发重置
         if (this.sceneState !== 'tree') {
-          this.resetToTree(now, 'fist', '已回到圣诞树');
+          this.resetToTree(now, 'fist', '已回到星光记忆树');
         }
         return;
       }

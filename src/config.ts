@@ -1,6 +1,6 @@
 /**
  * 全局可调参数中心。
- * 记忆星树：深松绿松枝粒子 + 暖金记忆星 + 冰蓝树梢 + 三层星空。
+ * Sweet 16 星光记忆树：玫瑰金松枝粒子 + 香槟金记忆星 + 珍珠白树梢 + 深紫星空。
  * 所有视觉、交互、手势与性能参数都在这里调整，模块内不再散落硬编码常量。
  */
 
@@ -17,6 +17,8 @@ export interface TierBudget {
   readonly bokehCount: number;
   /** 雪花数量（0 表示关闭） */
   readonly snowflakeCount: number;
+  /** 生日星尘 / 漂浮星芒数量 */
+  readonly sparkleCount: number;
   /** pixelRatio 上限 */
   readonly pixelRatioMax: number;
   /** 是否开启 MSAA 抗锯齿 */
@@ -43,6 +45,7 @@ export const TIER_BUDGETS: Record<QualityTier, TierBudget> = {
     ribbonCount: 3400,
     bokehCount: 50,
     snowflakeCount: 60,
+    sparkleCount: 220,
     pixelRatioMax: 2,
     antialias: true,
     bloom: true,
@@ -58,6 +61,7 @@ export const TIER_BUDGETS: Record<QualityTier, TierBudget> = {
     ribbonCount: 1700,
     bokehCount: 22,
     snowflakeCount: 40,
+    sparkleCount: 120,
     pixelRatioMax: 1.5,
     antialias: false,
     bloom: false,
@@ -73,6 +77,7 @@ export const TIER_BUDGETS: Record<QualityTier, TierBudget> = {
     ribbonCount: 420,
     bokehCount: 0,
     snowflakeCount: 0,
+    sparkleCount: 40,
     pixelRatioMax: 1.15,
     antialias: false,
     bloom: false,
@@ -84,18 +89,40 @@ export const TIER_BUDGETS: Record<QualityTier, TierBudget> = {
   },
 };
 
-/** 场景基调与星空背景 */
+/** 场景基调与星空背景：Sweet 16 深紫 + 玫瑰金 */
 export const SCENE = {
-  background: '#05020c',
-  gradientBottom: '#03010a',
-  gradientTop: '#2a0c3e',
+  background: '#09030f',
+  gradientBottom: '#050108',
+  gradientTop: '#35102f',
   /** 背景球半径，必须大于最远星空层 */
   skyRadius: 170,
   /** 相机色彩曝光 */
-  exposure: 1.0,
+  exposure: 1.06,
 };
 
-/** 圣诞树几何：分层裙摆 + 下垂松枝 */
+/** Sweet 16 生日主题文案与核心色 */
+export const BIRTHDAY = {
+  eyebrow: 'SWEET 16 BIRTHDAY',
+  title: '十六岁 · 星光记忆树',
+  subtitle: '把十六岁的每一束光，藏进记忆星里',
+  shapeLabel: 'SWEET 16',
+  textLine1: 'SWEET 16',
+  textLine2: 'HAPPY BIRTHDAY',
+  heartNumber: '16',
+  colors: {
+    rose: '#ff9eb8',
+    roseDeep: '#d95b83',
+    roseGold: '#ffc2ab',
+    champagne: '#ffe0b4',
+    pearl: '#fff8f0',
+    blush: '#ffb6d1',
+    plum: '#3a1230',
+    plumDeep: '#200b1c',
+    violet: '#7a3cff',
+  },
+};
+
+/** 星光树几何：分层裙摆 + 下垂松枝 */
 export const TREE = {
   /** 树干底部 y */
   baseY: -5.0,
@@ -129,35 +156,35 @@ export const TREE = {
   trunkParticleRatio: 0.05,
   /** 冰蓝树梢粒子占比 */
   tipParticleRatio: 0.012,
-  /** 暖金灯点占枝条粒子比例（少量点缀，避免掩盖记忆星） */
-  goldRatio: 0.045,
+  /** 香槟金灯点占枝条粒子比例：Sweet 16 灯串更密一些 */
+  goldRatio: 0.075,
   /** 树顶金色星的高度 */
   topStarY: 5.42,
   /** 树顶金色星尺寸 */
-  topStarSize: 1.6,
+  topStarSize: 1.8,
   /** 树顶星呼吸幅度 */
-  topStarPulse: 0.04,
+  topStarPulse: 0.06,
   /** 树顶星基础透明度 */
-  topStarOpacity: 0.82,
+  topStarOpacity: 0.9,
 };
 
-/** 树体粒子外观与入场弹簧 */
+/** 树体粒子外观与入场弹簧：深梅子 → 玫瑰 → 香槟 → 珍珠白 */
 export const PARTICLES = {
   colors: {
-    /** 底部深青 */
-    bottom: '#0a8ea6',
-    /** 中部翠绿 */
-    mid: '#1ed488',
-    /** 上部暖金 */
-    top: '#ffc96a',
-    /** 最顶端的亮白偏金 */
-    tip: '#fff3cf',
-    /** 暖金灯点 */
-    gold: '#ffdf9e',
+    /** 底部深梅子，保留树体轮廓 */
+    bottom: '#7a2d5c',
+    /** 中部玫瑰粉 */
+    mid: '#d45c87',
+    /** 上部香槟金 */
+    top: '#ffd3a3',
+    /** 最顶端的珍珠白 */
+    tip: '#fff8f1',
+    /** 香槟金灯点 */
+    gold: '#ffe0b0',
     /** 树干 */
-    trunk: '#9c6b3f',
+    trunk: '#8b5d53',
     /** 暗核 */
-    core: '#063a26',
+    core: '#2c1028',
   },
   /** 呼吸起伏幅度（世界单位） */
   breathAmplitude: 0.02,
@@ -187,7 +214,7 @@ export const PARTICLES = {
   /** 树冠边缘粒子的向外扩散漂移幅度 */
   edgeDrift: 0.075,
   /** 整树缓慢呼吸的明暗幅度 */
-  globalBreath: 0.07,
+  globalBreath: 0.08,
 };
 
 /** 记忆星 / 照片卡片配置 */
@@ -214,19 +241,19 @@ export interface PhotoLayoutItem {
  * 最终地址 = public/photos/<file>，缺图时用 Canvas 占位图。
  */
 export const PHOTO_LAYOUT: readonly PhotoLayoutItem[] = [
-  { file: 'top.jpg', position: 'star', caption: '2026' },
-  { file: '1.jpg', position: { heightRatio: 0.2, angle: 0.15 }, caption: '冬日 · 初见' },
-  { file: '2.jpg', position: { heightRatio: 0.34, angle: 0.68 }, caption: '一起看雪' },
-  { file: '3.jpg', position: { heightRatio: 0.48, angle: 1.2 }, caption: '平安夜' },
-  { file: '4.jpg', position: { heightRatio: 0.62, angle: 1.72 }, caption: '热可可' },
-  { file: '5.jpg', position: { heightRatio: 0.76, angle: 2.24 }, caption: '那年冬天' },
+  { file: 'top.jpg', position: 'star', caption: 'Sweet 16' },
+  { file: '1.jpg', position: { heightRatio: 0.2, angle: 0.15 }, caption: '十六岁 · 初见' },
+  { file: '2.jpg', position: { heightRatio: 0.34, angle: 0.68 }, caption: '一起长大' },
+  { file: '3.jpg', position: { heightRatio: 0.48, angle: 1.2 }, caption: '夏日限定' },
+  { file: '4.jpg', position: { heightRatio: 0.62, angle: 1.72 }, caption: '笑一个' },
+  { file: '5.jpg', position: { heightRatio: 0.76, angle: 2.24 }, caption: '最好的我们' },
   { file: '6.jpg', position: { heightRatio: 0.28, angle: 2.76 }, caption: '小确幸' },
-  { file: '7.jpg', position: { heightRatio: 0.44, angle: 3.28 }, caption: '一路同行' },
-  { file: '8.jpg', position: { heightRatio: 0.58, angle: 3.8 }, caption: '长夜灯火' },
-  { file: '9.jpg', position: { heightRatio: 0.72, angle: 4.32 }, caption: '许个愿吧' },
-  { file: '10.jpg', position: { heightRatio: 0.15, angle: 4.84 }, caption: '初见雪' },
-  { file: '11.jpg', position: { heightRatio: 0.5, angle: 5.36 }, caption: '圣诞市集' },
-  { file: '12.jpg', position: { heightRatio: 0.66, angle: 5.88 }, caption: '美好时刻' },
+  { file: '7.jpg', position: { heightRatio: 0.44, angle: 3.28 }, caption: '青春纪念册' },
+  { file: '8.jpg', position: { heightRatio: 0.58, angle: 3.8 }, caption: '星光不负' },
+  { file: '9.jpg', position: { heightRatio: 0.72, angle: 4.32 }, caption: '许愿' },
+  { file: '10.jpg', position: { heightRatio: 0.15, angle: 4.84 }, caption: '十六岁 · 夏天' },
+  { file: '11.jpg', position: { heightRatio: 0.5, angle: 5.36 }, caption: '闪闪发光' },
+  { file: '12.jpg', position: { heightRatio: 0.66, angle: 5.88 }, caption: '十六岁快乐' },
 ];
 
 export const PHOTO = {
@@ -273,7 +300,7 @@ export const PHOTO = {
   /** 触摸端射线拾取阈值，手指更宽容 */
   touchPickThreshold: 0.6,
   /** 默认拍立得文案 */
-  defaultCaption: '圣诞快乐',
+  defaultCaption: 'Sweet 16',
   /** 纹理硬上限 */
   textureHardLimit: 1024,
   /** 照片解码 / Canvas 合成并发数 */
@@ -440,13 +467,20 @@ export const BLOOM = {
   /** 翻页 / 切换形态时粒子扰动强度 */
   pagePulse: 0.9,
   /** 心形与文字点阵参数 */
-  heartScale: 0.38,
+  heartScale: 0.4,
   heartDepth: 0.9,
   heartOffsetY: 0.7,
-  textWidth: 14.0,
-  textHeight: 4.6,
-  textDepth: 0.16,
-  textOffsetY: 0.6,
+  /** 双层心形：外轮廓 / 内轮廓 / 填充比例 */
+  heartOuterRatio: 0.62,
+  heartInnerRatio: 0.18,
+  heartInnerScale: 0.7,
+  /** 心形心跳幅度与速度 */
+  heartPulse: 0.022,
+  heartPulseSpeed: 3.6,
+  textWidth: 14.2,
+  textHeight: 5.6,
+  textDepth: 0.18,
+  textOffsetY: 0.45,
   textSampleStep: 2,
   scatterJitter: 0.025,
   /**
@@ -454,10 +488,15 @@ export const BLOOM = {
    * 心形是长曲线、粒子天然密集，保持小光斑才锐利；
    * 文字是二维面、同样粒子数会显得稀疏，需要更大的光斑补足覆盖率。
    */
-  heartPointScale: 0.56,
-  textPointScale: 1.12,
+  heartPointScale: 0.46,
+  textPointScale: 0.94,
+  /** 散开后的粉金渐变颜色 */
+  heartColorBottom: '#e85d8d',
+  heartColorTop: '#ffd4ad',
+  textColorBottom: '#ffd0d8',
+  textColorTop: '#fff6e8',
   /** 散开后点阵颜色提亮比例 */
-  scatterColorMix: 0.88,
+  scatterColorMix: 0.94,
 };
 
 /** 3D 居中相册 */
@@ -521,11 +560,11 @@ export const GARLAND = {
   size: 0.048,
   /** 光带亮斑沿轨迹流动的速度（每秒扫过轨迹的比例） */
   flowSpeed: 0.22,
-  /** 颜色：暖金 / 香槟白 / 亮白 */
+  /** 颜色：玫瑰金 / 香槟金 / 珍珠白 */
   colors: {
-    gold: '#ffc76a',
-    warm: '#ffe8b8',
-    spark: '#fff6dd',
+    gold: '#ffc5a6',
+    warm: '#ffe6c2',
+    spark: '#fff9ef',
   },
 };
 
@@ -533,20 +572,42 @@ export const GARLAND = {
 export const ATMOSPHERE = {
   /** 星云 Sprite 透明度 */
   nebulaOpacity: 0.52,
-  /** 星云颜色：粉红、紫、少量蓝 */
-  nebulaColors: ['#ff5ec4', '#ff86d6', '#9b5cff', '#7b4dff', '#ff9ad8'],
+  /** 星云颜色：玫瑰粉、香槟金、梅子紫 */
+  nebulaColors: ['#ff7eb6', '#ffb0c8', '#b15cff', '#7a3cff', '#ffd7b0'],
   /** 树体背后的柔光 */
-  haloOpacity: 0.22,
-  haloColor: '#38e0a0',
+  haloOpacity: 0.28,
+  haloColor: '#ff9fbe',
   /** 地面光晕 */
-  groundOpacity: 0.24,
+  groundOpacity: 0.3,
   groundSize: 22,
   /** 漂浮光斑：少量，主要靠星芒表现星空 */
-  bokehOpacity: 0.16,
+  bokehOpacity: 0.18,
   bokehSize: 0.055,
-  /** 雪花 */
-  snowOpacity: 0.9,
+  /** 雪花：改为生日星尘雪 */
+  snowOpacity: 0.82,
   snowSize: 0.13,
-  snowSpeed: 0.38,
+  snowSpeed: 0.32,
   snowRadius: 13,
+};
+
+/** 生日装饰：16 霓虹、星尘与树顶星芒 */
+export const BIRTHDAY_DECOR = {
+  /** 树侧悬浮的 16 霓虹灯牌 */
+  treeNumberX: 2.9,
+  treeNumberSize: 2.8,
+  treeNumberY: 2.7,
+  treeNumberZ: 1.2,
+  treeNumberOpacity: 0.72,
+  /** 心形中央 16 徽记 */
+  heartNumberSize: 2.1,
+  heartNumberY: 0.95,
+  heartNumberZ: 2.4,
+  heartNumberOpacity: 0.9,
+  /** 星尘尺寸与透明度 */
+  sparkleSize: 0.055,
+  sparkleOpacity: 0.85,
+  /** 星尘分布半径 */
+  treeSparkleRadius: 6.4,
+  overlaySparkleWidth: 8.6,
+  overlaySparkleHeight: 4.8,
 };
