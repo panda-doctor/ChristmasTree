@@ -5,6 +5,7 @@
  */
 
 export type QualityTier = 'high' | 'mid' | 'low';
+export type PrimaryHand = 'left' | 'right';
 
 export interface TierBudget {
   /** 树体粒子总数 */
@@ -241,19 +242,19 @@ export interface PhotoLayoutItem {
  * 最终地址 = public/photos/<file>，缺图时用 Canvas 占位图。
  */
 export const PHOTO_LAYOUT: readonly PhotoLayoutItem[] = [
-  { file: 'top.jpg', position: 'star', caption: 'Sweet 16' },
-  { file: '1.jpg', position: { heightRatio: 0.2, angle: 0.15 }, caption: '十六岁 · 初见' },
-  { file: '2.jpg', position: { heightRatio: 0.34, angle: 0.68 }, caption: '一起长大' },
-  { file: '3.jpg', position: { heightRatio: 0.48, angle: 1.2 }, caption: '夏日限定' },
-  { file: '4.jpg', position: { heightRatio: 0.62, angle: 1.72 }, caption: '笑一个' },
-  { file: '5.jpg', position: { heightRatio: 0.76, angle: 2.24 }, caption: '最好的我们' },
-  { file: '6.jpg', position: { heightRatio: 0.28, angle: 2.76 }, caption: '小确幸' },
-  { file: '7.jpg', position: { heightRatio: 0.44, angle: 3.28 }, caption: '青春纪念册' },
-  { file: '8.jpg', position: { heightRatio: 0.58, angle: 3.8 }, caption: '星光不负' },
-  { file: '9.jpg', position: { heightRatio: 0.72, angle: 4.32 }, caption: '许愿' },
-  { file: '10.jpg', position: { heightRatio: 0.15, angle: 4.84 }, caption: '十六岁 · 夏天' },
-  { file: '11.jpg', position: { heightRatio: 0.5, angle: 5.36 }, caption: '闪闪发光' },
-  { file: '12.jpg', position: { heightRatio: 0.66, angle: 5.88 }, caption: '十六岁快乐' },
+  { file: 'top.png', position: 'star', caption: 'Sweet 16' },
+  { file: '1.png', position: { heightRatio: 0.2, angle: 0.15 }, caption: '十六岁 · 初见' },
+  { file: '2.png', position: { heightRatio: 0.34, angle: 0.68 }, caption: '一起长大' },
+  { file: '3.png', position: { heightRatio: 0.48, angle: 1.2 }, caption: '夏日限定' },
+  { file: '4.png', position: { heightRatio: 0.62, angle: 1.72 }, caption: '笑一个' },
+  { file: '5.png', position: { heightRatio: 0.76, angle: 2.24 }, caption: '最好的我们' },
+  { file: '6.png', position: { heightRatio: 0.28, angle: 2.76 }, caption: '小确幸' },
+  { file: '7.png', position: { heightRatio: 0.44, angle: 3.28 }, caption: '青春纪念册' },
+  { file: '8.png', position: { heightRatio: 0.58, angle: 3.8 }, caption: '星光不负' },
+  { file: '9.png', position: { heightRatio: 0.72, angle: 4.32 }, caption: '许愿' },
+  { file: '10.png', position: { heightRatio: 0.15, angle: 4.84 }, caption: '十六岁 · 夏天' },
+  { file: '11.png', position: { heightRatio: 0.5, angle: 5.36 }, caption: '闪闪发光' },
+  { file: '12.png', position: { heightRatio: 0.66, angle: 5.88 }, caption: '十六岁快乐' },
 ];
 
 export const PHOTO = {
@@ -435,8 +436,18 @@ export const GESTURE = {
   },
   /** 关键点丢失后的状态保持时间 */
   handLostHoldMs: 500,
-  /** 最多检测手数 */
-  numHands: 1,
+  /** 最多检测手数：必须为 2，才能稳定区分双手 */
+  numHands: 2,
+  /** 双手同时出现时优先使用的手 */
+  primaryHand: 'right' as PrimaryHand,
+  /** 主手离开后，等待多久才允许另一只手接管 */
+  handTakeoverMs: 500,
+  /**
+   * 视频帧直接送入模型、未做水平镜像；实测 handedness 与用户视角一致，
+   * 因此不翻转标签。CSS 只镜像预览，不影响模型输入。
+   * 如果某平台在送入模型前预先镜像，可把它改为 true。
+   */
+  handednessSwap: false,
   /** 检测置信度 */
   minConfidence: 0.55,
   /** 本地模型路径（相对 index.html） */

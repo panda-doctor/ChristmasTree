@@ -3,8 +3,12 @@ import {
   HandLandmarker,
   type HandLandmarkerResult,
 } from '@mediapipe/tasks-vision';
-import { GESTURE } from '../config';
+import { GESTURE, type PrimaryHand } from '../config';
 import { OneEuroFilter } from '../utils/oneEuroFilter';
+import {
+  HandSelector,
+  type HandCandidateInput,
+} from './handSelection';
 import {
   analyzeHand,
   type HandLandmark,
@@ -21,14 +25,22 @@ type DiscretePose = Exclude<HandPose, 'neutral'>;
 
 /** 每帧提供给 UI / 叠加层的跟踪信息 */
 export interface TrackingFrame {
+  /** 主手关键点；无主手时为 null */
   landmarks: readonly HandLandmark[] | null;
   analysis: PoseAnalysis | null;
   pose: HandPose;
-  /** 当前姿态达到触发条件的进度 0~1 */
+  /** 当前姿态达到触发条件的进度 0~1（只针对主手） */
   stableProgress: number;
   mode: GestureMode;
   sceneState: GestureSceneState;
+  /** 是否存在主手；副手不算 */
   hasHand: boolean;
+  /** 副手关键点，仅用于降灰骨架显示，不参与动作 */
+  secondaryLandmarks?: readonly (readonly HandLandmark[])[];
+  /** 当前锁定主手；null 表示尚未选择 */
+  primaryHand?: PrimaryHand | null;
+  /** 本帧检测到的所有手数量 */
+  handCount?: number;
 }
 
 export interface GestureCallbacks {
@@ -90,6 +102,7 @@ export class GestureController {
     GESTURE.oneEuro.beta,
     GESTURE.oneEuro.dCutoff,
   );
+  private handSelector = new HandSelector();
   private poseCandidate: HandPose | null = null;
   private poseSince = 0;
   private stableFrames = 0;
@@ -257,6 +270,7 @@ export class GestureController {
     this.suppressOpen = false;
     this.qualityHint = null;
     this.callbacks.onQuality?.(null);
+    this.handSelector.reset();
     this.resetMotion();
     this.resetPoseTracking();
 
@@ -325,6 +339,7 @@ export class GestureController {
     this.lastDetectAt = 0;
     this.hasValidHand = false;
     this.handLostRecentered = true;
+    this.handSelector.reset();
     this.resetMotion();
     this.resetPoseTracking();
     this.loop();
@@ -343,8 +358,28 @@ export class GestureController {
     landmarks: readonly HandLandmark[] | null,
     now = performance.now(),
   ): void {
+    this.ingestHands(
+      landmarks ? [{ landmarks }] : [],
+      now,
+    );
+  }
+
+  /**
+   * 测试 / 调试用：喂入多只手及 handedness。
+   * handedness 使用 MediaPipe 原始标签；选择器内部按前摄镜像约定归一化。
+   */
+  ingestHands(
+    hands: readonly HandCandidateInput[],
+    now = performance.now(),
+  ): void {
     const result = {
-      landmarks: landmarks ? [landmarks] : [],
+      landmarks: hands.map((hand) => hand.landmarks),
+      handedness: hands.map((hand) => [
+        {
+          categoryName: hand.handedness ?? '',
+          score: hand.handednessScore ?? 0,
+        },
+      ]),
     } as unknown as HandLandmarkerResult;
     this.handleResult(result, now);
   }
@@ -424,16 +459,36 @@ export class GestureController {
     result: HandLandmarkerResult,
     now: number,
   ): void {
-    const landmarks = result.landmarks?.[0];
+    const candidates = this.parseHandCandidates(result);
+    const selection = this.handSelector.select(candidates, now);
+    const secondary = selection.secondary.map((hand) => hand.landmarks);
 
-    if (!landmarks || landmarks.length < 21) {
-      this.handleSignalLoss(now, '未检测到手');
+    if (selection.switched) {
+      // 接管后必须清掉旧手的姿态、latch、滤波和运动速度，
+      // 否则新手可能继承上一只手的稳定帧而误触发。
+      this.resetPrimaryTracking();
+    }
+
+    const primary = selection.primary;
+    if (!primary) {
+      this.handleSignalLoss(
+        now,
+        candidates.length > 0 ? '主手暂时离开' : '未检测到手',
+        secondary,
+        selection.primaryHand,
+      );
       return;
     }
 
+    const landmarks = primary.landmarks;
     const analysis = analyzeHand(landmarks);
     if (!analysis) {
-      this.handleSignalLoss(now, '关键点缺失');
+      this.handleSignalLoss(
+        now,
+        '关键点缺失',
+        secondary,
+        selection.primaryHand,
+      );
       return;
     }
 
@@ -447,10 +502,12 @@ export class GestureController {
       this.filterX.reset();
       this.filterY.reset();
       this.resetMotion();
+      const handLabel =
+        selection.primaryHand === 'left' ? '左手主控' : '右手主控';
       this.emitStatus(
         this.sceneState === 'tree'
-          ? '已识别到手 · V 展示照片 · 张开→心形 · 握拳收回'
-          : this.scatterStatus(),
+          ? `${handLabel} · V 展示照片 · 张开→心形 · 握拳收回`
+          : `${this.scatterStatus()} · ${handLabel}`,
         'ok',
       );
     }
@@ -458,14 +515,50 @@ export class GestureController {
     // 先更新手掌滤波/速度，运动门控据此决定是否允许离散手势触发。
     this.updateMotion(analysis, now);
     this.updatePose(analysis, now);
-    this.emitTrack(landmarks, analysis, now);
+    this.emitTrack(
+      landmarks,
+      analysis,
+      now,
+      secondary,
+      selection.primaryHand,
+      candidates.length,
+    );
+  }
+
+  private parseHandCandidates(
+    result: HandLandmarkerResult,
+  ): HandCandidateInput[] {
+    const landmarks = result.landmarks ?? [];
+    const handedness = result.handedness ?? [];
+    return landmarks.map((hand, index) => {
+      const category = handedness[index]?.[0];
+      return {
+        landmarks: hand,
+        handedness: category?.categoryName ?? null,
+        handednessScore: category?.score ?? 0,
+      };
+    });
+  }
+
+  private resetPrimaryTracking(): void {
+    this.filterX.reset();
+    this.filterY.reset();
+    this.resetPoseTracking();
+    this.handVisible = false;
+    this.hasValidHand = false;
+    this.handLostRecentered = false;
   }
 
   /**
    * 关键点丢失时的缓冲：
    * 手势不控制相机，丢失只影响姿态识别，不重置用户拖拽/自动旋转视角。
    */
-  private handleSignalLoss(now: number, text: string): void {
+  private handleSignalLoss(
+    now: number,
+    text: string,
+    secondaryLandmarks: readonly (readonly HandLandmark[])[] = [],
+    primaryHand: PrimaryHand | null = this.handSelector.activeHand,
+  ): void {
     this.resetMotion();
     this.updateQuality(null);
     this.callbacks.onTrack?.({
@@ -476,6 +569,9 @@ export class GestureController {
       mode: this.mode,
       sceneState: this.sceneState,
       hasHand: false,
+      secondaryLandmarks,
+      primaryHand,
+      handCount: secondaryLandmarks.length,
     });
 
     if (!this.hasValidHand) {
@@ -489,10 +585,18 @@ export class GestureController {
     if (elapsed < GESTURE.handLostHoldMs) {
       if (this.handVisible) {
         this.handVisible = false;
-        this.emitStatus(`${text} · 等待手势恢复`, 'info');
+        this.emitStatus(
+          secondaryLandmarks.length > 0
+            ? '主手暂时离开 · 副手已忽略'
+            : `${text} · 等待手势恢复`,
+          'info',
+        );
       }
       return;
     }
+
+    // 副手仍在画面中时，等待主手接管逻辑处理，不提前宣告手势丢失
+    if (secondaryLandmarks.length > 0) return;
 
     if (this.handLostRecentered) return;
     this.handLostRecentered = true;
@@ -705,6 +809,9 @@ export class GestureController {
     landmarks: readonly HandLandmark[],
     analysis: PoseAnalysis,
     now: number,
+    secondaryLandmarks: readonly (readonly HandLandmark[])[] = [],
+    primaryHand: PrimaryHand | null = this.handSelector.activeHand,
+    handCount = secondaryLandmarks.length + 1,
   ): void {
     const pose = analysis.pose;
     let stableProgress = 0;
@@ -725,6 +832,9 @@ export class GestureController {
       mode: this.mode,
       sceneState: this.sceneState,
       hasHand: true,
+      secondaryLandmarks,
+      primaryHand,
+      handCount,
     });
   }
 

@@ -13,8 +13,9 @@
     "predev": "npm run prepare:mediapipe",
     "prebuild": "npm run prepare:mediapipe",
     "test:gesture:poses": "node tools/pose-robustness.mjs",
+    "test:gesture:hands": "node tools/hand-selection-sim.mjs",
     "test:gesture:state": "node tools/gesture-sim.mjs",
-    "test:gesture": "npm run test:gesture:poses && npm run test:gesture:state"
+    "test:gesture": "npm run test:gesture:poses && npm run test:gesture:hands && npm run test:gesture:state"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.18",

@@ -68,7 +68,13 @@ export class GestureOverlay {
 
     ctx.clearRect(0, 0, this.width, this.height);
     const landmarks = frame?.landmarks;
-    if (!landmarks || landmarks.length < 21) return;
+    const secondary = frame?.secondaryLandmarks ?? [];
+    if (
+      (!landmarks || landmarks.length < 21) &&
+      secondary.length === 0
+    ) {
+      return;
+    }
 
     const videoWidth = this.video.videoWidth || 640;
     const videoHeight = this.video.videoHeight || 480;
@@ -86,34 +92,61 @@ export class GestureOverlay {
       x: offsetX + (1 - landmark.x) * drawWidth,
       y: offsetY + landmark.y * drawHeight,
     });
-    const points = landmarks.map(map);
-    const color = POSE_COLORS[frame?.pose ?? 'neutral'];
     const dpr = this.dpr;
 
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = Math.max(1.4, 1.6 * dpr);
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 6 * dpr;
+    const drawSkeleton = (
+      points: { x: number; y: number }[],
+      color: string,
+      alpha: number,
+      width: number,
+      shadowBlur: number,
+    ): void => {
+      if (points.length < 21) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = Math.max(1, width * dpr);
+      ctx.shadowColor = shadowBlur > 0 ? color : 'transparent';
+      ctx.shadowBlur = shadowBlur * dpr;
 
-    for (const [from, to] of CONNECTIONS) {
-      ctx.beginPath();
-      ctx.moveTo(points[from].x, points[from].y);
-      ctx.lineTo(points[to].x, points[to].y);
-      ctx.stroke();
+      for (const [from, to] of CONNECTIONS) {
+        ctx.beginPath();
+        ctx.moveTo(points[from].x, points[from].y);
+        ctx.lineTo(points[to].x, points[to].y);
+        ctx.stroke();
+      }
+
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < points.length; i++) {
+        const radius = FINGERTIPS.includes(i) ? 3.2 * dpr : 2.1 * dpr;
+        ctx.beginPath();
+        ctx.arc(points[i].x, points[i].y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    // 副手先画、降灰且不发光；主手后画，确保视觉焦点只在主手
+    for (const hand of secondary) {
+      drawSkeleton(
+        hand.map(map),
+        'rgba(198, 204, 224, 0.9)',
+        0.26,
+        1.1,
+        0,
+      );
     }
 
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = color;
-    for (let i = 0; i < points.length; i++) {
-      const radius = FINGERTIPS.includes(i) ? 3.2 * dpr : 2.1 * dpr;
-      ctx.beginPath();
-      ctx.arc(points[i].x, points[i].y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+    if (!landmarks || landmarks.length < 21) return;
+    drawSkeleton(
+      landmarks.map(map),
+      POSE_COLORS[frame?.pose ?? 'neutral'],
+      0.9,
+      1.6,
+      6,
+    );
   }
 }

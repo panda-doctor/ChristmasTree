@@ -127,6 +127,16 @@ export const PHOTO_LAYOUT = [
 | 心形 / 文字（无照片） | 不动作 | 展示第一张/下一张 | 切换心形/文字 | 回树 |
 | 心形 / 文字（照片展示中） | 照片回到环上 | 不响应，需先张开收回 | 先收回照片，再切换形态 | 回树 |
 
+### 双手主手选择
+
+- MediaPipe 现在检测双手（`numHands: 2`），但每帧只让一只主手进入动作状态机。
+- 双手同时出现时右手优先；右手存在时左手不会抢占。
+- 主手暂时变成 neutral 仍保持控制权；只有主手离开才可能切换。
+- 主手离开后等待约 500ms，若仍未回来，右手存在则右手接管，否则左手接管。
+- 接管时会重置姿态稳定计时、latch、运动门控和掌心滤波，避免把旧手的动作带到新手。
+- 副手骨架在摄像头预览中降灰显示，不显示姿态颜色/进度，也不触发任何照片或形态动作。
+- 视频帧直接送入模型、未做水平镜像，MediaPipe `handedness` 与用户视角一致；CSS 只镜像预览，不影响模型输入。`handednessSwap` 默认关闭，仅在平台预先镜像视频帧时开启。真机可用 `?gesture-debug=1` 查看双手骨架。
+
 1. 点击「开启手势」后才会请求摄像头权限（需要 HTTPS 或 localhost）。
 2. **树状态选形态**：只有张开散成双层心形；三指不再从树状态直接进入文字，V 也不会散成心形/文字。
 3. **树状态照片循环**：V 在镜头前展示下一张；握拳收回；再 V 展示下一张。树体继续自动旋转，拖拽也保留；展示中 V 不响应。
@@ -176,7 +186,8 @@ export const PHOTO_LAYOUT = [
 
 `gesture/controller.ts` 维护 `tree / heart / text` 三个上下文，主程序通过 `setSceneState()` 同步：
 
-- 每帧取 21 个关键点 → `analyzeHand` 计算 `open / fist / v / three` 分数，取最高且超过 `poseEnter` 的姿态；最高分与第二名差距小于 `poseMargin` 时保持 `neutral`。
+- 每帧先将 MediaPipe 的多只手交给 `HandSelector`：右手优先、主手锁定、离开 500ms 后才接管；只有主手进入 `analyzeHand`。
+- 主手取 21 个关键点 → `analyzeHand` 计算 `open / fist / v / three` 分数，取最高且超过 `poseEnter` 的姿态；最高分与第二名差距小于 `poseMargin` 时保持 `neutral`。
 - `poseCandidate` 变化时重置稳定计时；同一姿态持续 `poseStableMs`（110ms）、至少 3 帧且不在冷却内才触发；`latchedPose` 防止保持同一手势重复触发。
 - 迟滞解除：已 latch 的姿态分数跌破 `poseExit`，或识别到另一个明确姿态，持续 `poseExitMs` 后解除。
 - 状态映射：
@@ -209,7 +220,7 @@ export const PHOTO_LAYOUT = [
 | `ATMOSPHERE` | 玫瑰金星云颜色 / 透明度、树体柔光、地面光环、光斑与雪花 |
 | `BIRTHDAY_DECOR` | 16 霓虹尺寸 / 位置 / 透明度、心形徽记、生日星尘分布与尺寸 |
 | `INPUT` | 拖拽阈值、单指限制 |
-| `GESTURE` | 检测分辨率、正常 / 轻量检测周期、`poseEnter` / `poseExit` / `poseMargin` / 稳定帧数、open/fist/V/三指阈值、运动门控、One Euro 滤波、丢帧保持、模型 / WASM 地址 |
+| `GESTURE` | 检测分辨率、正常 / 轻量检测周期、`numHands` / 右手优先 / 500ms 接管 / handedness 镜像、`poseEnter` / `poseExit` / `poseMargin` / 稳定帧数、open/fist/V/三指阈值、运动门控、One Euro 滤波、丢帧保持、模型 / WASM 地址 |
 | `BLOOM` | 心形 / 文字点阵参数、双层心形比例、心跳、粉金渐变、散开 / 回树速度、光斑尺寸与扰动强度 |
 | `ALBUM` | 树前大卡片距离 / 屏幕高度占比、淡入淡出速度、翻页速度、上浮 / 倾斜展示动画、柔光、预取页数 |
 | `PERF` | FPS 采样、低帧阈值、连续时长、降级步数、粒子削减与分辨率缩放 |
@@ -282,8 +293,9 @@ my-christmas-tree/
 │   │   └── cameraRig.ts  # 树体旋转 + 相机俯仰 + 竖屏补偿
 │   ├── gesture/
 │   │   ├── poses.ts      # 21 landmark -> 姿态分数 / 张开 / 握拳 / V / 三指
+│   │   ├── handSelection.ts # 双手主手选择：右手优先 / 500ms 接管
 │   │   ├── controller.ts # 摄像头、迟滞、运动门控、照片展示与三状态机
-│   │   └── overlay.ts    # 摄像头预览骨架 + 姿态颜色
+│   │   └── overlay.ts    # 主手高亮 + 副手降灰骨架
 │   ├── input/
 │   │   └── pointerController.ts
 │   ├── utils/
@@ -293,6 +305,7 @@ my-christmas-tree/
 │   └── styles.css
 ├── tools/
 │   ├── gesture-sim.mjs     # 树前 V/握拳、散开照片循环、三指切换与运动门控验收
+│   ├── hand-selection-sim.mjs # 双手主手选择与接管验收
 │   ├── pose-robustness.mjs # 合成姿态混淆矩阵
 │   └── synthetic-hand.mjs  # 可旋转 / 缩放的 21 点合成手
 ├── index.html
@@ -327,8 +340,9 @@ my-christmas-tree/
 
 ```bash
 npm run test:gesture:poses   # 合成 5 类手，输出 open/fist/v/three/neutral 混淆矩阵
+npm run test:gesture:hands   # 右手优先 / 500ms 接管 / 禁止抢占 / 副手不触发
 npm run test:gesture:state   # 树前 V 展示/握拳收回、散开 V/张开、三指切换、运动门控
-npm run test:gesture         # 两者一起跑
+npm run test:gesture         # 三者一起跑
 ```
 
 当前基线（1000 样本 / 类，±30° 平面旋转、0.6–1.5 尺度、1% 抖动）：
@@ -352,6 +366,7 @@ npm run test:gesture         # 两者一起跑
 - [x] 照片默认完全隐藏，缺图显示占位卡。
 - [x] 展开照片始终位于屏幕安全区，顶部记忆星也不会裁切。
 - [x] 合成 landmark 可识别张开 / 握拳 / V / 三指；三指与 V、张开互不误判。
+- [x] 双手同时出现时右手主控，副手降灰骨架可见但不触发；右手离开 500ms 后左手接管；主手 neutral 时不被副手抢占。
 - [x] 树状态只有 open→heart；V 展示树前照片、握拳收回；三指不进入文字；散开 V 展示、张开收回、展示中 V 忽略。
 - [x] 树状态照片使用镜头前大卡片，带淡入/缩放/上浮/摆正动画；展示期间树体自动旋转和拖拽都保留。
 - [x] 进入散开中央无照片，仅显示照片环；V 后照片从环上飞入中央，张开后滑回原位。
@@ -400,6 +415,10 @@ npm run test:gesture         # 两者一起跑
 **树状态照片展示时树会停吗？**
 
 不会。树状态大卡片固定在镜头前，树体继续自动旋转，也允许鼠标/触摸拖拽。散开成心形/文字后才会锁定正向。
+
+**两只手同时出现怎么办？**
+
+只有右手控制，左手在预览中降灰显示但不触发动作。右手离开约 0.5 秒后左手才会接管；主手暂时变成 neutral 时不会被副手抢走控制。可用 `?gesture-debug=1` 检查两只手的骨架颜色。
 
 **散开时怎么不旋转了？**
 

@@ -1070,6 +1070,10 @@ function start(): void {
       landmarks: Parameters<typeof gesture.ingestLandmarks>[0],
       now?: number,
     ) => gesture.ingestLandmarks(landmarks, now),
+    ingestHands: (
+      hands: Parameters<typeof gesture.ingestHands>[0],
+      now?: number,
+    ) => gesture.ingestHands(hands, now),
     };
 }
 
